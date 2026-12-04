@@ -207,6 +207,17 @@ body {
     letter-spacing: -0.3px;
 }
 
+.header__link {
+    color: #0000ee;
+    text-decoration: none;
+}
+
+.header__link:hover {
+    color: #0000cc;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
 .header__subtitle {
     color: var(--color-text-muted);
     font-size: var(--fs-sm);
@@ -1858,6 +1869,19 @@ body {
 .footer__text {
     font-weight: 600;
     margin-bottom: var(--space-2);
+}
+
+.footer__link {
+    color: #8ab4ff;
+    font-weight: 700;
+    text-decoration: none;
+    transition: color var(--transition);
+}
+
+.footer__link:hover {
+    color: #b3ccff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .footer__note {

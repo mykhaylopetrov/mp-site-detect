@@ -18,6 +18,9 @@ if (!is_string($path) || $path === '') {
 // /index.php → / , щоб не дублювати канонічний URL
 $path = (string)preg_replace('#/index\.php$#', '/', $path);
 $canonicalUrl = $scheme . '://' . $host . $path;
+// Посилання на головну (корінь поточного домену) — без хардкоду.
+// На проді дасть https://thepetrov.com/, локально — адресу стенда.
+$homeUrl = $scheme . '://' . $host . '/';
 ?>
 <!DOCTYPE html>
 <html lang="uk">
@@ -99,10 +102,10 @@ $canonicalUrl = $scheme . '://' . $host . $path;
 <body class="page">
     <header class="header">
         <div class="header__container">
-            <a class="header__logo" href="">
+            <div class="header__logo">
                 <div class="header__brand"><img src="assets/img/logo-512x512.png" alt="MP Site Detect — аналіз сайту | thePetrov.com"></div>
-                <span class="header__name">MP Site Detect — аналіз сайту | thePetrov.com</span>
-            </a>
+                <span class="header__name">MP Site Detect — аналіз сайту | <a class="header__link" href="<?= htmlspecialchars($homeUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener">thePetrov.com</a></span>
+            </div>
             <p class="header__subtitle">Аналіз сайту: IP, геолокація, хостинг, WHOIS, CMS та технології</p>
         </div>
     </header>
@@ -317,7 +320,7 @@ $canonicalUrl = $scheme . '://' . $host . $path;
 
     <footer class="footer">
         <div class="footer__container">
-            <p class="footer__text">MP Site Detect | thePetrov.com &copy; <span id="year"><?= date('Y') ?></span> — аналіз сайтів українською</p>
+            <p class="footer__text">MP Site Detect | <a class="footer__link" href="<?= htmlspecialchars($homeUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener">thePetrov.com</a> &copy; <span id="year"><?= date('Y') ?></span> — аналіз сайтів</p>
             <p class="footer__note">Сервіс використовує відкриті джерела даних: ip-api.com, who-dat.as93.net.</p>
         </div>
     </footer>
