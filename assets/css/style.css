@@ -1740,6 +1740,107 @@ body {
     color: var(--color-text-muted);
 }
 
+/* ------------------------------ FAQ ------------------------------- */
+.faq {
+    padding: var(--space-12) var(--space-6);
+    background: var(--color-bg-alt);
+    border-top: 1px solid var(--color-border);
+}
+
+.faq__container {
+    max-width: 800px;
+    margin: 0 auto;
+}
+
+.faq__title {
+    text-align: center;
+    font-size: var(--fs-2xl);
+    font-weight: 700;
+    margin-bottom: var(--space-2);
+    color: var(--color-text);
+}
+
+.faq__subtitle {
+    text-align: center;
+    font-size: var(--fs-base);
+    color: var(--color-text-muted);
+    margin-bottom: var(--space-8);
+}
+
+.faq__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.faq__item {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    transition: box-shadow var(--transition), border-color var(--transition);
+}
+
+.faq__item:hover {
+    border-color: #c4b5fd;
+}
+
+.faq__item[open] {
+    box-shadow: var(--shadow-md);
+    border-color: var(--color-primary);
+}
+
+.faq__question {
+    padding: var(--space-4) var(--space-5);
+    font-weight: 700;
+    font-size: var(--fs-base);
+    color: var(--color-text);
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+.faq__question::-webkit-details-marker {
+    display: none;
+}
+
+.faq__question::after {
+    content: '+';
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-full);
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+    font-size: var(--fs-lg);
+    font-weight: 700;
+    line-height: 1;
+    transition: transform var(--transition), background var(--transition);
+}
+
+.faq__item[open] .faq__question::after {
+    content: '−';
+    background: var(--color-primary);
+    color: #fff;
+}
+
+.faq__answer {
+    padding: 0 var(--space-5) var(--space-5);
+    color: var(--color-text-muted);
+    font-size: var(--fs-base);
+    line-height: 1.65;
+}
+
+.faq__answer strong {
+    color: var(--color-text);
+}
+
 /* ----------------------------- Footer ----------------------------- */
 .footer {
     background: var(--color-text);

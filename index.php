@@ -3,18 +3,97 @@ require_once __DIR__ . '/src/SpamProtection.php';
 use App\SpamProtection;
 $spamProtection = new SpamProtection();
 $csrfToken = $spamProtection->generateToken();
+
+// Canonical URL — визначається автоматично, без хардкоду домену.
+$scheme = 'http';
+if ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')) {
+    $scheme = 'https';
+}
+$host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', (string)($_SERVER['HTTP_HOST'] ?? ''));
+$path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+if (!is_string($path) || $path === '') {
+    $path = '/';
+}
+// /index.php → / , щоб не дублювати канонічний URL
+$path = (string)preg_replace('#/index\.php$#', '/', $path);
+$canonicalUrl = $scheme . '://' . $host . $path;
 ?>
 <!DOCTYPE html>
 <html lang="uk">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="MP Site Detect — аналіз сайту: IP-адреса, геолокація, хостинг, WHOIS, CMS, фреймворки та технології.">
+    <meta name="description" content="Безкоштовна перевірка сайту онлайн: IP-адреса, геолокація, хостинг, WHOIS домену, CMS, фреймворки та PageSpeed. Введіть домен і дізнайтесь все про сайт.">
+    <meta name="keywords" content="перевірка сайту онлайн, аналіз сайту онлайн, дізнатися IP сайту, WHOIS домену перевірка, визначити CMS сайту, дізнатися хостинг сайту, перевірка швидкості сайту PageSpeed, технології сайту, геолокація IP">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="<?= htmlspecialchars($canonicalUrl, ENT_QUOTES, 'UTF-8') ?>">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="uk_UA">
+    <meta property="og:url" content="<?= htmlspecialchars($canonicalUrl, ENT_QUOTES, 'UTF-8') ?>">
+    <meta property="og:title" content="MP Site Detect — перевірка сайту: IP, хостинг, WHOIS, CMS">
+    <meta property="og:description" content="Безкоштовна перевірка сайту онлайн: IP-адреса, геолокація, хостинг, WHOIS домену, CMS, фреймворки та PageSpeed. Введіть домен і дізнайтесь все про сайт.">
     <meta name="theme-color" content="#1f1147">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": "Що вміє безкоштовна перевірка сайту MP Site Detect?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "MP Site Detect — це безкоштовний онлайн-аналіз сайту за доменом: IP-адреса, геолокація сервера (країна, місто, координати), хостинг-провайдер, WHOIS дані домену, CMS (WordPress, Joomla, Drupal, OpenCart та інші), фреймворки, веб-сервер, CDN та оцінки швидкості Google PageSpeed."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Як дізнатися IP-адресу та місцезнаходження сайту?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Введіть домен або URL у форму перевірки вище. Сервіс автоматично визначить IP-адресу сайту, країну, регіон, місто, координати та часовий пояс сервера, а також покаже хостинг-провайдера та автономну систему (AS)."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Як визначити хостинг-провайдера і CMS сайту?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Сервіс аналізує IP-адресу та HTTP-заголовки, щоб визначити хостинг-провайдера (ISP, організацію), а HTML-код і мета-теги — щоб розпізнати CMS сайту: WordPress (з версією, темою та плагінами), Joomla, Drupal, Magento, OpenCart, а також фреймворки Laravel, React, Vue, Next.js та інші."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Що показує WHOIS-перевірка домену?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "WHOIS-перевірка домену показує реєстратора, дати створення, оновлення та закінчення домену, DNS-сервери та статус домену. Це допомагає перевірити вік сайту та надійність власника перед покупкою або співпрацею."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Як перевірити швидкість завантаження сайту?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "MP Site Detect використовує офіційні дані Google PageSpeed Insights для мобільної та десктопної версій: бали продуктивності, доступності, SEO та метрики LCP, CLS, FCP, TBT. Просто запустіть аналіз сайту — блок PageSpeed зʼявиться автоматично."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Чи безкоштовна перевірка сайту і чи потрібна реєстрація?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Так, аналіз сайту повністю безкоштовний, без реєстрації та українською мовою. Результат можна переглянути онлайн або завантажити у форматі PDF."
+                }
+            }
+        ]
+    }
+    </script>
     <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-    <title>MP Site Detect — аналіз сайту | thePetrov.com</title>
+    <title>MP Site Detect — перевірка сайту: IP, хостинг, WHOIS, CMS</title>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com">
-    <link rel="stylesheet" href="assets/css/style.css?v=18">
+    <link rel="stylesheet" href="assets/css/style.css?v=19">
     <link rel="icon" href="assets/img/logo-512x512.png">
 </head>
 <body class="page">
@@ -199,6 +278,39 @@ $csrfToken = $spamProtection->generateToken();
                         <p class="features__text">Бали Google PageSpeed Insights (mobile) та метрики LCP, CLS, TBT.</p>
                     </li>
                 </ul>
+            </div>
+        </section>
+
+        <section class="faq" aria-labelledby="faq-title">
+            <div class="faq__container">
+                <h2 class="faq__title" id="faq-title">Часті питання про перевірку сайту</h2>
+                <p class="faq__subtitle">Як дізнатися IP, хостинг, WHOIS, CMS та швидкість будь-якого сайту онлайн</p>
+                <div class="faq__list">
+                    <details class="faq__item" open>
+                        <summary class="faq__question">Що вміє безкоштовна перевірка сайту MP Site Detect?</summary>
+                        <p class="faq__answer">MP Site Detect — це безкоштовний <strong>онлайн-аналіз сайту за доменом</strong>: IP-адреса, геолокація сервера (країна, місто, координати), хостинг-провайдер, WHOIS дані домену, CMS (WordPress, Joomla, Drupal, OpenCart та інші), фреймворки, веб-сервер, CDN та оцінки швидкості Google PageSpeed.</p>
+                    </details>
+                    <details class="faq__item">
+                        <summary class="faq__question">Як дізнатися IP-адресу та місцезнаходження сайту?</summary>
+                        <p class="faq__answer">Введіть домен або URL у форму перевірки вище. Сервіс автоматично визначить <strong>IP-адресу сайту</strong>, країну, регіон, місто, координати та часовий пояс сервера, а також покаже хостинг-провайдера та автономну систему (AS).</p>
+                    </details>
+                    <details class="faq__item">
+                        <summary class="faq__question">Як визначити хостинг-провайдера і CMS сайту?</summary>
+                        <p class="faq__answer">Сервіс аналізує IP-адресу та HTTP-заголовки, щоб <strong>визначити хостинг-провайдера</strong> (ISP, організацію), а HTML-код і мета-теги — щоб розпізнати <strong>CMS сайту</strong>: WordPress (з версією, темою та плагінами), Joomla, Drupal, Magento, OpenCart, а також фреймворки Laravel, React, Vue, Next.js та інші.</p>
+                    </details>
+                    <details class="faq__item">
+                        <summary class="faq__question">Що показує WHOIS-перевірка домену?</summary>
+                        <p class="faq__answer"><strong>WHOIS-перевірка домену</strong> показує реєстратора, дати створення, оновлення та закінчення домену, DNS-сервери та статус домену. Це допомагає перевірити вік сайту та надійність власника перед покупкою або співпрацею.</p>
+                    </details>
+                    <details class="faq__item">
+                        <summary class="faq__question">Як перевірити швидкість завантаження сайту?</summary>
+                        <p class="faq__answer">MP Site Detect використовує офіційні дані <strong>Google PageSpeed Insights</strong> для мобільної та десктопної версій: бали продуктивності, доступності, SEO та метрики LCP, CLS, FCP, TBT. Просто запустіть аналіз сайту — блок PageSpeed зʼявиться автоматично.</p>
+                    </details>
+                    <details class="faq__item">
+                        <summary class="faq__question">Чи безкоштовна перевірка сайту і чи потрібна реєстрація?</summary>
+                        <p class="faq__answer">Так, <strong>аналіз сайту повністю безкоштовний</strong>, без реєстрації та українською мовою. Результат можна переглянути онлайн або завантажити у форматі PDF.</p>
+                    </details>
+                </div>
             </div>
         </section>
     </main>
