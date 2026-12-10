@@ -157,8 +157,9 @@ final class SpamProtection
         @unlink($this->storageDir . '/' . self::BANNED_PREFIX . $key . '.json');
     }
 
-    public function guard(array $input): array
+    public function guard(array $input, string $lang = 'uk'): array
     {
+        $L = static fn(string $uk, string $en): string => $lang === 'en' ? $en : $uk;
         $token = $input['csrf_token'] ?? null;
         $honeypot = $input['hp'] ?? $input['website_url'] ?? null;
         $jsMarker = $input['js'] ?? $input['js_token'] ?? null;
@@ -169,7 +170,7 @@ final class SpamProtection
                 'ok' => false,
                 'reason' => 'honeypot',
                 'http_status' => 400,
-                'error' => 'Запит відхилено системою захисту від ботів.',
+                'error' => $L('Запит відхилено системою захисту від ботів.', 'Request rejected by the bot protection system.'),
             ];
         }
 
@@ -178,7 +179,7 @@ final class SpamProtection
                 'ok' => false,
                 'reason' => 'js_marker',
                 'http_status' => 400,
-                'error' => 'Увімкніть JavaScript у браузері для перевірки сайтів.',
+                'error' => $L('Увімкніть JavaScript у браузері для перевірки сайтів.', 'Enable JavaScript in your browser to check websites.'),
             ];
         }
 
@@ -187,7 +188,7 @@ final class SpamProtection
                 'ok' => false,
                 'reason' => 'token',
                 'http_status' => 403,
-                'error' => 'Захищений токен форми невалідний. Оновіть сторінку та спробуйте ще раз.',
+                'error' => $L('Захищений токен форми невалідний. Оновіть сторінку та спробуйте ще раз.', 'The form security token is invalid. Refresh the page and try again.'),
             ];
         }
 
@@ -199,7 +200,7 @@ final class SpamProtection
                     'ok' => false,
                     'reason' => 'timing',
                     'http_status' => 429,
-                    'error' => 'Запит надіслано занадто швидко. Зачекайте кілька секунд.',
+                    'error' => $L('Запит надіслано занадто швидко. Зачекайте кілька секунд.', 'The request was sent too quickly. Wait a few seconds.'),
                 ];
             }
         }
@@ -213,7 +214,7 @@ final class SpamProtection
                 'reason' => 'rate_limit',
                 'http_status' => 429,
                 'retry_after' => $retry,
-                'error' => 'Забагато запитів з вашої адреси. Спробуйте пізніше (через 10 хв).',
+                'error' => $L('Забагато запитів з вашої адреси. Спробуйте пізніше (через 10 хв).', 'Too many requests from your address. Try again later (in 10 min).'),
             ];
         }
 

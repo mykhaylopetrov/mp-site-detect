@@ -22,11 +22,191 @@ final class Detector
     /** Negotiated HTTP protocol version of the main request (HTTP/1.1, HTTP/2, …) or null. */
     private ?string $httpVersion = null;
 
-    public function __construct(string $input)
+    /** Page language: 'uk' (default) or 'en'. Controls user-facing labels, notes and errors. */
+    private string $lang = 'uk';
+
+    /**
+     * Ukrainian → English map for result field names (location / hosting / WHOIS sections).
+     * Internal logic always uses Ukrainian keys; translation happens at the output boundary.
+     */
+    private const EN_FIELD_NAMES = [
+        'Країна' => 'Country',
+        'Регіон' => 'Region',
+        'Місто' => 'City',
+        'Район' => 'District',
+        'Поштовий індекс' => 'ZIP code',
+        'Часовий пояс' => 'Time zone',
+        'Координати' => 'Coordinates',
+        'Зворотний DNS' => 'Reverse DNS',
+        'Провайдер (ISP)' => 'Provider (ISP)',
+        'Організація' => 'Organization',
+        'Хостинг' => 'Hosting',
+        'Домен' => 'Domain',
+        'Статус' => 'Status',
+        'Реєстратор' => 'Registrar',
+        'IANA ID' => 'IANA ID',
+        'URL реєстратора' => 'Registrar URL',
+        'Дата створення' => 'Creation date',
+        'Дата оновлення' => 'Updated date',
+        'Дата закінчення' => 'Expiry date',
+        'DNSSEC' => 'DNSSEC',
+        'Статуси домену' => 'Domain statuses',
+        'DNS-сервери' => 'Name servers',
+        'E-mail для скарг' => 'Abuse e-mail',
+        'Примітка' => 'Note',
+        'Деталі' => 'Details',
+    ];
+
+    /** Ukrainian → English map for short field values. */
+    private const EN_FIELD_VALUES = [
+        'Так (дата-центр)' => 'Yes (data center)',
+        'Ні (можливо, корпоративний)' => 'No (likely corporate)',
+        'Домен не зареєстрований' => 'Domain not registered',
+        'Так' => 'Yes',
+        'Ні' => 'No',
+    ];
+
+    /** Ukrainian → English map for technology descriptions. */
+    private const EN_TECH_DESCRIPTIONS = [
+        'Найпопулярніша CMS у світі з відкритим кодом.' => 'The most popular open-source CMS in the world.',
+        'CMS для сайтів, порталів та інтернет-магазинів.' => 'CMS for websites, portals and online stores.',
+        'Гнучка CMS для складних веб-проєктів.' => 'Flexible CMS for complex web projects.',
+        'CMS для інтернет-магазинів.' => 'CMS for online stores.',
+        'Open-source CMS для e-commerce.' => 'Open-source CMS for e-commerce.',
+        'Потужна платформа для електронної комерції.' => 'Powerful e-commerce platform.',
+        'Популярна українська/російська CMS.' => 'Popular Ukrainian/Russian CMS.',
+        'Гнучка CMS з відкритим кодом.' => 'Flexible open-source CMS.',
+        'SaaS-платформа для інтернет-магазинів.' => 'SaaS platform for online stores.',
+        'Конструктор сайтів.' => 'Website builder.',
+        'Популярний конструктор сайтів.' => 'Popular website builder.',
+        'Конструктор сайтів із шаблонами.' => 'Template-based website builder.',
+        'Платформа для блогів та публікацій.' => 'Blogging and publishing platform.',
+        'Форумний двигун на PHP.' => 'PHP forum engine.',
+        'Форумний двигун.' => 'Forum engine.',
+        'Хостинговий варіант WordPress.' => 'Hosted WordPress variant.',
+        'Популярний PHP-фреймворк з елегантним синтаксисом.' => 'Popular PHP framework with elegant syntax.',
+        'Потужний PHP-фреймворк для великих проєктів.' => 'Powerful PHP framework for large projects.',
+        'Високопродуктивний PHP-фреймворк.' => 'High-performance PHP framework.',
+        'Легкий PHP-фреймворк.' => 'Lightweight PHP framework.',
+        'PHP-фреймворк з конвенціями.' => 'Convention-based PHP framework.',
+        'Бібліотека для побудови інтерфейсів від Meta.' => 'Meta library for building user interfaces.',
+        'Прогресивний JS-фреймворк.' => 'Progressive JavaScript framework.',
+        'Платформа від Google для SPA.' => 'Google platform for SPAs.',
+        'React-фреймворк із SSR.' => 'React framework with SSR.',
+        'Vue-фреймворк із SSR.' => 'Vue framework with SSR.',
+        'Компілятор для створення реактивних інтерфейсів.' => 'Compiler for building reactive interfaces.',
+        'Фреймворк для швидких статичних сайтів.' => 'Framework for fast static sites.',
+        'Мінімалістичний Node.js-фреймворк.' => 'Minimalist Node.js framework.',
+        'Python-фреймворк для швидкої розробки.' => 'Python framework for rapid development.',
+        'Мікрофреймворк для Python.' => 'Micro-framework for Python.',
+        'Фреймворк від Microsoft.' => 'Microsoft framework.',
+        'Популярна JS-бібліотека.' => 'Popular JavaScript library.',
+        'CSS-фреймворк для адаптивних сайтів.' => 'CSS framework for responsive websites.',
+        'Утилітарний CSS-фреймворк.' => 'Utility-first CSS framework.',
+        'Адаптивний CSS-фреймворк.' => 'Responsive CSS framework.',
+        'Сучасний CSS-фреймворк на Flexbox.' => 'Modern Flexbox-based CSS framework.',
+        'Бібліотека іконок.' => 'Icon library.',
+        'Сервіс аналітики від Google.' => 'Google analytics service.',
+        'Система керування тегами.' => 'Tag management system.',
+        'Інструмент відстеження конверсій Meta.' => 'Meta conversion tracking tool.',
+        'Аналітика від Яндекс.' => 'Yandex analytics.',
+        'CDN і захист від DDoS.' => 'CDN and DDoS protection.',
+        'CDN від Amazon.' => 'Amazon CDN.',
+        'Захист від ботів від Google.' => 'Google bot protection.',
+        'Захист від ботів.' => 'Bot protection.',
+        'Аналітика поведінки користувачів.' => 'User behavior analytics.',
+        'Серверна мова програмування.' => 'Server-side programming language.',
+        'Високопродуктивний веб-сервер.' => 'High-performance web server.',
+        'Популярний веб-сервер.' => 'Popular web server.',
+        'Веб-сервер від Microsoft.' => 'Microsoft web server.',
+        'Швидкий веб-сервер.' => 'Fast web server.',
+        'HTTP-акселератор і кеш.' => 'HTTP accelerator and cache.',
+        'Відео-плеєр YouTube.' => 'YouTube video player.',
+        'Відео-плеєр Vimeo.' => 'Vimeo video player.',
+        'Популярний конструктор сторінок з drag-and-drop інтерфейсом.' => 'Popular drag-and-drop page builder.',
+        'Конструктор від Elegant Themes (часто разом із темою Divi).' => 'Builder by Elegant Themes (often bundled with the Divi theme).',
+        'Сучасний конструктор, орієнтований на продуктивність і чистий код.' => 'Modern builder focused on performance and clean code.',
+        'Гнучкий конструктор для дизайнерів і розробників.' => 'Flexible builder for designers and developers.',
+        'Один із найпопулярніших конструкторів, особливо в темах зі стажем.' => 'One of the most popular builders, especially in long-standing themes.',
+        'Безкоштовний конструктор від SiteOrigin.' => 'Free builder by SiteOrigin.',
+        'Конструктор від Thrive Themes із фокусом на конверсії.' => 'Builder by Thrive Themes focused on conversions.',
+        'Потужний конструктор для розробників, замінює стандартний шаблон.' => 'Powerful developer builder that replaces the default template.',
+        'Конструктор від теми Avada.' => 'Builder bundled with the Avada theme.',
+        'Безкоштовний front-end конструктор.' => 'Free front-end builder.',
+    ];
+
+    /** Ukrainian → English map for technology categories / types. */
+    private const EN_TECH_CATEGORIES = [
+        'PHP-фреймворк' => 'PHP framework',
+        'JavaScript-фреймворк' => 'JavaScript framework',
+        'Node.js-фреймворк' => 'Node.js framework',
+        'Python-фреймворк' => 'Python framework',
+        '.NET-фреймворк' => '.NET framework',
+        'JavaScript-бібліотека' => 'JavaScript library',
+        'CSS-фреймворк' => 'CSS framework',
+        'Іконки' => 'Icons',
+        'Аналітика' => 'Analytics',
+        'Тег-менеджер' => 'Tag manager',
+        'Маркетинг' => 'Marketing',
+        'CDN / Захист' => 'CDN / Security',
+        'CDN' => 'CDN',
+        'Захист' => 'Security',
+        'Мова програмування' => 'Programming language',
+        'Веб-сервер' => 'Web server',
+        'Кешування' => 'Caching',
+        'Відео' => 'Video',
+        'Інше' => 'Other',
+        'framework' => 'framework',
+    ];
+
+    /** Localize a user-facing string. */
+    private function L(string $uk, string $en): string
     {
+        return $this->lang === 'en' ? $en : $uk;
+    }
+
+    /** Translate a technology description via the EN map (no-op for Ukrainian). */
+    private function trDesc(string $desc): string
+    {
+        if ($this->lang === 'en' && isset(self::EN_TECH_DESCRIPTIONS[$desc])) {
+            return self::EN_TECH_DESCRIPTIONS[$desc];
+        }
+        return $desc;
+    }
+
+    /** Translate a technology category / type via the EN map (no-op for Ukrainian). */
+    private function trCat(string $cat): string
+    {
+        if ($this->lang === 'en' && isset(self::EN_TECH_CATEGORIES[$cat])) {
+            return self::EN_TECH_CATEGORIES[$cat];
+        }
+        return $cat;
+    }
+
+    /** Translate result section field names and short values (location / hosting / WHOIS). */
+    private function trFields(array $data): array
+    {
+        if ($this->lang !== 'en') {
+            return $data;
+        }
+        $out = [];
+        foreach ($data as $key => $value) {
+            $newKey = self::EN_FIELD_NAMES[$key] ?? $key;
+            if (is_string($value) && isset(self::EN_FIELD_VALUES[$value])) {
+                $value = self::EN_FIELD_VALUES[$value];
+            }
+            $out[$newKey] = $value;
+        }
+        return $out;
+    }
+
+    public function __construct(string $input, string $lang = 'uk')
+    {
+        $lang = strtolower(trim($lang));
+        $this->lang = ($lang === 'en') ? 'en' : 'uk';
         $input = trim($input);
         if ($input === '') {
-            throw new RuntimeException('Введіть URL або домен');
+            throw new RuntimeException($this->L('Введіть URL або домен', 'Enter a URL or domain'));
         }
 
         if (!preg_match('~^https?://~i', $input)) {
@@ -35,7 +215,7 @@ final class Detector
 
         $parts = parse_url($input);
         if (!$parts || empty($parts['host'])) {
-            throw new RuntimeException('Некоректний формат URL');
+            throw new RuntimeException($this->L('Некоректний формат URL', 'Invalid URL format'));
         }
 
         $this->input = $input;
@@ -275,7 +455,7 @@ final class Detector
             if (!empty($this->httpHeaders)) {
                 $serverInfo = $this->detectWebServer($this->httpHeaders, $cms, $frameworks);
             } else {
-                $serverInfo = ['name' => 'невідомо', 'version' => null, 'raw' => null, 'powered_by' => null, 'security_headers' => [], 'note' => 'Server-заголовок відсутній'];
+                $serverInfo = ['name' => $this->L('невідомо', 'unknown'), 'version' => null, 'raw' => null, 'powered_by' => null, 'security_headers' => [], 'note' => $this->L('Server-заголовок відсутній', 'Server header is missing')];
             }
             $cdn = null;
             $dbInfo = $this->detectDatabase($this->httpHeaders, $html, $cms, $frameworks, []);
@@ -434,7 +614,7 @@ final class Detector
             return [
                 'strategy' => $strategy,
                 'tested_url' => $target,
-                'error' => 'PageSpeed API не відповіла (таймаут 70 с). Спробуйте оновити пізніше.',
+                'error' => $this->L('PageSpeed API не відповіла (таймаут 70 с). Спробуйте оновити пізніше.', 'PageSpeed API did not respond (70 s timeout). Please try refreshing later.'),
             ];
         }
         [$httpCode, $body] = $fetched;
@@ -443,7 +623,7 @@ final class Detector
             return [
                 'strategy' => $strategy,
                 'tested_url' => $target,
-                'error' => 'PageSpeed API повернула некоректну відповідь (HTTP ' . $httpCode . ').',
+                'error' => sprintf($this->L('PageSpeed API повернула некоректну відповідь (HTTP %d).', 'PageSpeed API returned an invalid response (HTTP %d).'), $httpCode),
             ];
         }
 
@@ -452,22 +632,22 @@ final class Detector
             // Friendly messages for typical quota/analysis errors
             if (str_contains(strtolower((string)$msg), 'quota') || $httpCode === 429) {
                 if ($usedFallback) {
-                    $msg = 'Ключ PageSpeed API заблоковано за referer, а безключова квота сервера вичерпана. '
-                        . 'У Google Cloud Console → Credentials → ваш ключ встановіть Application restrictions = None '
-                        . '(API restrictions = PageSpeed Insights API), зачекайте 1–2 хв і оновіть.';
+                    $msg = $this->L('Ключ PageSpeed API заблоковано за referer, а безключова квота сервера вичерпана. ', 'PageSpeed API key is blocked by referer, and the server keyless quota is exhausted. ')
+                        . $this->L('У Google Cloud Console → Credentials → ваш ключ встановіть Application restrictions = None ', 'In Google Cloud Console → Credentials, set Application restrictions = None for your key ')
+                        . $this->L('(API restrictions = PageSpeed Insights API), зачекайте 1–2 хв і оновіть.', '(API restrictions = PageSpeed Insights API), wait 1–2 min and refresh.');
                 } elseif ($key !== null) {
-                    $msg = 'Перевищено квоту ключа PageSpeed API. Спробуйте пізніше.';
+                    $msg = $this->L('Перевищено квоту ключа PageSpeed API. Спробуйте пізніше.', 'PageSpeed API key quota exceeded. Please try again later.');
                 } else {
-                    $msg = 'Перевищено безключову квоту PageSpeed API. Додайте ключ PAGESPEED_API_KEY (config.php) або спробуйте пізніше.';
+                    $msg = $this->L('Перевищено безключову квоту PageSpeed API. Додайте ключ PAGESPEED_API_KEY (config.php) або спробуйте пізніше.', 'PageSpeed API keyless quota exceeded. Add a PAGESPEED_API_KEY (config.php) or try again later.');
                 }
             } elseif (str_contains(strtolower((string)$msg), 'referer')
                 || str_contains(strtolower((string)$msg), 'blocked')
             ) {
-                $msg = 'Ключ PageSpeed API обмежено HTTP-referrer’ами, а серверні запити йдуть без Referer. '
-                    . 'У Google Cloud Console → Credentials → ваш ключ встановіть Application restrictions = None '
-                    . '(API restrictions = PageSpeed Insights API). Оригінал: ' . $msg;
+                $msg = $this->L('Ключ PageSpeed API обмежено HTTP-referrer’ами, а серверні запити йдуть без Referer. ', 'The PageSpeed API key is restricted by HTTP referrers, but server requests go without a Referer. ')
+                    . $this->L('У Google Cloud Console → Credentials → ваш ключ встановіть Application restrictions = None ', 'In Google Cloud Console → Credentials, set Application restrictions = None for your key ')
+                    . $this->L('(API restrictions = PageSpeed Insights API). Оригінал: ', '(API restrictions = PageSpeed Insights API). Original: ') . $msg;
             } elseif (str_contains(strtolower((string)$msg), 'lighthouse')) {
-                $msg = 'Lighthouse не зміг проаналізувати сторінку: ' . $msg;
+                $msg = $this->L('Lighthouse не зміг проаналізувати сторінку: ', 'Lighthouse could not analyze the page: ') . $msg;
             }
             return [
                 'strategy' => $strategy,
@@ -555,7 +735,7 @@ final class Detector
             return [
                 'strategy' => $strategy,
                 'tested_url' => $target,
-                'error' => 'PageSpeed API повернула порожній результат для цієї сторінки.',
+                'error' => $this->L('PageSpeed API повернула порожній результат для цієї сторінки.', 'PageSpeed API returned an empty result for this page.'),
             ];
         }
 
@@ -693,7 +873,7 @@ final class Detector
     private function formatErrorReporting(int $level): string
     {
         if ($level === 0) {
-            return 'вимкнено (E_NONE)';
+            return $this->L('вимкнено (E_NONE)', 'disabled (E_NONE)');
         }
 
         $map = [
@@ -748,7 +928,7 @@ final class Detector
     private function lookupGeo(string $ip): ?array
     {
         $url = 'http://ip-api.com/json/' . urlencode($ip)
-            . '?lang=uk&fields=status,message,country,regionName,city,district,zip,lat,lon,timezone,isp,org,as,query,reverse,hosting';
+            . '?lang=' . $this->lang . '&fields=status,message,country,regionName,city,district,zip,lat,lon,timezone,isp,org,as,query,reverse,hosting';
 
         $body = $this->httpGet($url, 8);
         if ($body === null) {
@@ -781,8 +961,8 @@ final class Detector
         ];
 
         return [
-            'location' => $this->cleanFields($location),
-            'hosting' => $this->cleanFields($hosting),
+            'location' => $this->trFields($this->cleanFields($location)),
+            'hosting' => $this->trFields($this->cleanFields($hosting)),
         ];
     }
 
@@ -799,10 +979,10 @@ final class Detector
         if (is_array($data) && !isset($data['error'])) {
             $domainName = is_string($data['domain'] ?? null) ? $data['domain'] : $domain;
             if (!empty($data['isRegistered']) && $data['isRegistered'] === false) {
-                return [
+                return $this->trFields([
                     'Домен' => $domainName,
                     'Статус' => 'Домен не зареєстрований',
-                ];
+                ]);
             }
             // If registrar/date data is present — return the result
             if (!empty($data['registrar']) || !empty($data['dates'])) {
@@ -844,7 +1024,7 @@ final class Detector
                 $cleaned = $this->cleanFields($whois);
                 // If at least domain + one more field remain after cleanup — treat as valid
                 if (count($cleaned) > 1) {
-                    return $cleaned;
+                    return $this->trFields($cleaned);
                 }
             }
             // Otherwise — possibly a delegated-zone domain (.lviv.ua etc.) where hostmaster RDAP returns 501.
@@ -862,11 +1042,11 @@ final class Detector
         if (is_array($data) && isset($data['error'])) {
             $detail = $data['error']['detail'] ?? $data['error']['message'] ?? '';
             // For delegated zones rdap.hostmaster.ua often returns 501 — this does not mean WHOIS is missing
-            return $this->cleanFields([
+            return $this->trFields($this->cleanFields([
                 'Домен' => $domain,
-                'Примітка' => 'WHOIS через RDAP тимчасово недоступний для цієї зони (registry error 501). Спробуйте оновити пізніше — дані буде отримано через резервний WHOIS.',
+                'Примітка' => $this->L('WHOIS через RDAP тимчасово недоступний для цієї зони (registry error 501). Спробуйте оновити пізніше — дані буде отримано через резервний WHOIS.', 'WHOIS via RDAP is temporarily unavailable for this zone (registry error 501). Please try refreshing later — the data will come from the fallback WHOIS.'),
                 'Деталі' => $detail ?: null,
-            ]);
+            ]));
         }
 
         // If the primary HTTP request got no response at all — try TCP once more, and if it is also empty — return null
@@ -929,10 +1109,10 @@ final class Detector
         if (str_contains($lower, 'no match') || str_contains($lower, 'no entries found') || str_contains($lower, 'not found') && str_contains($lower, 'no data')) {
             // Check that this is really a domain-missing message, not just a "status: not found"
             if (preg_match('~no match for|no entries found for|domain not found~i', $raw)) {
-                return [
+                return $this->trFields([
                     'Домен' => $domain,
                     'Статус' => 'Домен не зареєстрований',
-                ];
+                ]);
             }
         }
         // For UARNet the format differs: "Domain Name:", "Registrar:", "Creation Date:" etc.
@@ -1023,7 +1203,7 @@ final class Detector
 
         // Add a source note for delegated zones
         // Do not add it as a separate field to avoid clutter, but it can stay for debugging
-        return $this->cleanFields($result);
+        return $this->trFields($this->cleanFields($result));
     }
 
     private function fetchHtml(): ?string
@@ -1034,7 +1214,7 @@ final class Detector
 
         $userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
             . '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-        $acceptLang = 'uk,en;q=0.9';
+        $acceptLang = $this->lang === 'en' ? 'en,uk;q=0.9' : 'uk,en;q=0.9';
 
         // First try cURL — it returns headers more reliably
         // ($http_response_header on some hosts gets emptied after
@@ -1421,7 +1601,7 @@ final class Detector
                     return [[
                         'name' => 'WordPress',
                         'confidence' => 'medium',
-                        'description' => 'Найпопулярніша CMS у світі з відкритим кодом.',
+                        'description' => $this->trDesc('Найпопулярніша CMS у світі з відкритим кодом.'),
                         'site' => 'https://wordpress.org',
                     ]];
                 }
@@ -1493,7 +1673,7 @@ final class Detector
         foreach ($found as $name => $info) {
             $result[] = [
                 'name' => $name,
-                'type' => $info['type'] ?? 'framework',
+                'type' => $this->trCat($info['type'] ?? 'framework'),
                 'description' => $info['description'] ?? '',
                 'site' => $info['site'] ?? null,
             ];
@@ -1532,7 +1712,7 @@ final class Detector
         foreach ($found as $name => $info) {
             $result[] = [
                 'name' => $name,
-                'category' => $info['category'] ?? 'Інше',
+                'category' => $this->trCat($info['category'] ?? 'Інше'),
                 'description' => $info['description'] ?? '',
             ];
         }
@@ -1656,7 +1836,7 @@ final class Detector
     private function detectWebServer(array $headers, array $cms = [], array $frameworks = []): array
     {
         $result = [
-            'name' => 'невідомо',
+            'name' => $this->L('невідомо', 'unknown'),
             'version' => null,
             'powered_by' => null,
             'php_version' => null,
@@ -1697,7 +1877,7 @@ final class Detector
                         $serverMatched = true;
                     } else {
                         // Unknown format — still show as is
-                        $result['name'] = $value !== '' ? $value : 'невідомо';
+                        $result['name'] = $value !== '' ? $value : $this->L('невідомо', 'unknown');
                         $serverMatched = $value !== '';
                     }
                     break;
@@ -1746,27 +1926,27 @@ final class Detector
                 $lowerPb = strtolower($rawPoweredBy);
                 if (str_contains($lowerPb, 'asp.net')) {
                     $result['name'] = 'IIS (ASP.NET)';
-                    $result['note'] = 'Виявлено за X-Powered-By (Server-заголовок приховано)';
+                    $result['note'] = $this->L('Виявлено за X-Powered-By (Server-заголовок приховано)', 'Detected via X-Powered-By (Server header is hidden)');
                 } elseif (str_contains($lowerPb, 'express')) {
                     $result['name'] = 'Express (Node.js)';
-                    $result['note'] = 'Виявлено за X-Powered-By (Server-заголовок приховано)';
+                    $result['note'] = $this->L('Виявлено за X-Powered-By (Server-заголовок приховано)', 'Detected via X-Powered-By (Server header is hidden)');
                 } elseif (str_contains($lowerPb, 'php')) {
-                    $result['name'] = 'PHP-застосунок';
-                    $result['note'] = 'Веб-сервер не ідентифіковано (Server-заголовок приховано; PHP може працювати на nginx, Apache, LiteSpeed тощо)';
+                    $result['name'] = $this->L('PHP-застосунок', 'PHP application');
+                    $result['note'] = $this->L('Веб-сервер не ідентифіковано (Server-заголовок приховано; PHP може працювати на nginx, Apache, LiteSpeed тощо)', 'Web server not identified (Server header is hidden; PHP may run on nginx, Apache, LiteSpeed, etc.)');
                 } else {
-                    $result['note'] = 'Server-заголовок приховано (X-Powered-By: ' . $rawPoweredBy . ')';
+                    $result['note'] = sprintf($this->L('Server-заголовок приховано (X-Powered-By: %s)', 'Server header is hidden (X-Powered-By: %s)'), $rawPoweredBy);
                 }
             } else {
-                $result['note'] = 'Server-заголовок відсутній (прихований конфігурацією сервера або CDN)';
+                $result['note'] = $this->L('Server-заголовок відсутній (прихований конфігурацією сервера або CDN)', 'Server header is missing (hidden by server configuration or CDN)');
             }
         } else {
             $lowerName = strtolower($result['name']);
             if ($lowerName === 'cloudflare') {
-                $result['note'] = 'Реальний веб-сервер прихований за Cloudflare (у заголовку Server: cloudflare)';
+                $result['note'] = $this->L('Реальний веб-сервер прихований за Cloudflare (у заголовку Server: cloudflare)', 'The real web server is hidden behind Cloudflare (Server header: cloudflare)');
             } elseif (in_array($lowerName, ['cloudfront', 'amazon s3', 'amazons3', 's3', 'akamai', 'akamaighost', 'netdna-cache', 'google web server', 'gws'], true)) {
-                $result['note'] = 'Реальний веб-сервер прихований за CDN (потрібно дивитись оригінальний Server-заголовок на початку ланцюга)';
+                $result['note'] = $this->L('Реальний веб-сервер прихований за CDN (потрібно дивитись оригінальний Server-заголовок на початку ланцюга)', 'The real web server is hidden behind a CDN (see the original Server header at the start of the chain)');
             } elseif ($lowerName === 'varnish' || $lowerName === 'squid' || $lowerName === 'envoy') {
-                $result['note'] = 'Виявлено reverse-proxy/кеш (' . $result['name'] . ') — реальний backend-сервер за ним не видно ззовні';
+                $result['note'] = sprintf($this->L('Виявлено reverse-proxy/кеш (%s) — реальний backend-сервер за ним не видно ззовні', 'Reverse proxy/cache detected (%s) — the real backend server is not visible from the outside'), $result['name']);
             }
         }
 
@@ -2211,9 +2391,9 @@ final class Detector
         if ($phpInfoBody !== null) {
             $parsed = $this->parseDbFromPhpInfo($phpInfoBody);
             if ($parsed !== null && !empty($parsed['dbms'])) {
-                $note = 'Визначено за відкритим phpinfo() — витік конфігурації, рекомендується закрити доступ.';
+                $note = $this->L('Визначено за відкритим phpinfo() — витік конфігурації, рекомендується закрити доступ.', 'Detected via open phpinfo() — a configuration leak, consider restricting access.');
                 if (!empty($parsed['version'])) {
-                    $note = 'Точна СУБД та версія визначені за phpinfo() (' . $parsed['dbms'] . ' ' . $parsed['version'] . '). ' . $note;
+                    $note = sprintf($this->L('Точна СУБД та версія визначені за phpinfo() (%s %s). ', 'Exact DBMS and version detected via phpinfo() (%s %s). '), $parsed['dbms'], $parsed['version']) . $note;
                 }
                 return [
                     'detected' => true,
@@ -2239,7 +2419,7 @@ final class Detector
                         'dbms' => ucfirst(strtolower($m[1])),
                         'version' => $m[2],
                         'source' => $name,
-                        'note' => 'Точна версія визначена за HTTP-заголовком ' . $name . '.',
+                        'note' => sprintf($this->L('Точна версія визначена за HTTP-заголовком %s.', 'Exact version detected via the %s HTTP header.'), $name),
                         'evidence' => $h,
                     ];
                 }
@@ -2269,8 +2449,8 @@ final class Detector
                             'version' => $ver,
                             'source' => 'HTML leak',
                             'note' => $ver !== null
-                                ? 'СУБД та версія виявлені за витоком SQL-помилки в HTML (' . $dbms . ' ' . $ver . '). Рекомендується приховати детальні помилки БД.'
-                                : 'Тип СУБД виявлено за витоком SQL-помилки (' . $dbms . '), але точну версію приховано.',
+                                ? sprintf($this->L('СУБД та версія виявлені за витоком SQL-помилки в HTML (%s %s). Рекомендується приховати детальні помилки БД.', 'DBMS and version detected via an SQL error leak in HTML (%s %s). Consider hiding detailed DB errors.'), $dbms, $ver)
+                                : sprintf($this->L('Тип СУБД виявлено за витоком SQL-помилки (%s), але точну версію приховано.', 'DBMS type detected via an SQL error leak (%s), but the exact version is hidden.'), $dbms),
                             'evidence' => mb_substr(trim(preg_replace('~\s+~u', ' ', $m[0])), 0, 180),
                         ];
                     }
@@ -2291,7 +2471,7 @@ final class Detector
                     'dbms' => $guess,
                     'version' => null,
                     'source' => 'HTML leak',
-                    'note' => 'Тип СУБД виявлено за витоком SQL-помилки (' . $guess . '), але точну версію дистанційно визначити неможливо — сервер приховує деталі.',
+                    'note' => sprintf($this->L('Тип СУБД виявлено за витоком SQL-помилки (%s), але точну версію дистанційно визначити неможливо — сервер приховує деталі.', 'DBMS type detected via an SQL error leak (%s), but the exact version cannot be determined remotely — the server hides details.'), $guess),
                     'evidence' => mb_substr(trim($m[0]), 0, 120),
                 ];
             }
@@ -2327,7 +2507,7 @@ final class Detector
                 'dbms' => 'MySQL / MariaDB / PostgreSQL / SQLite',
                 'version' => null,
                 'source' => 'Framework inference (' . implode(', ', $fwList) . ')',
-                'note' => 'Сайт використовує PHP-фреймворк (' . implode(', ', $fwList) . '), який підтримує кілька СУБД (MySQL, MariaDB, PostgreSQL, SQLite). Точну СУБД дистанційно визначити неможливо.',
+                'note' => sprintf($this->L('Сайт використовує PHP-фреймворк (%s), який підтримує кілька СУБД (MySQL, MariaDB, PostgreSQL, SQLite). Точну СУБД дистанційно визначити неможливо.', 'The site uses a PHP framework (%s) that supports multiple DBMS (MySQL, MariaDB, PostgreSQL, SQLite). The exact DBMS cannot be determined remotely.'), implode(', ', $fwList)),
                 'evidence' => null,
             ];
         }
@@ -2338,7 +2518,7 @@ final class Detector
             'dbms' => null,
             'version' => null,
             'source' => null,
-            'note' => 'Точну СУБД та її версію дистанційно визначити неможливо. Сервер не розкриває заголовки X-DB-*, у HTML немає витоків SQL-помилок, а phpinfo закрито. Для точної діагностики потрібен доступ до сервера (конфіг, phpinfo, SHOW VARIABLES).',
+            'note' => $this->L('Точну СУБД та її версію дистанційно визначити неможливо. Сервер не розкриває заголовки X-DB-*, у HTML немає витоків SQL-помилок, а phpinfo закрито. Для точної діагностики потрібен доступ до сервера (конфіг, phpinfo, SHOW VARIABLES).', 'The exact DBMS and its version cannot be determined remotely. The server does not expose X-DB-* headers, there are no SQL error leaks in HTML, and phpinfo is closed. Accurate diagnosis requires server access (config, phpinfo, SHOW VARIABLES).'),
             'evidence' => null,
         ];
     }
@@ -2780,8 +2960,7 @@ final class Detector
             'page_builders' => $pageBuilders,
             'woocommerce' => $wooCommerce,
             'login_url' => $loginInfo,
-            'note' => 'Виявлено лише ті плагіни, які завантажуються на перевіреній сторінці. '
-                . 'Інші активні плагіни можуть не потрапити у звіт.',
+            'note' => $this->L('Виявлено лише ті плагіни, які завантажуються на перевіреній сторінці. Інші активні плагіни можуть не потрапити у звіт.', 'Only plugins loaded on the checked page are shown. Other active plugins may be missing from the report.'),
         ];
 
         if ($parentTheme !== null) {
@@ -2834,7 +3013,7 @@ final class Detector
                                 'is_custom' => true,
                                 'is_hidden' => false,
                                 'status_code' => $customProbe['status'],
-                                'note' => 'Адресу входу змінено — виявлено кастомну адресу за редиректом з /wp-admin/.',
+                                'note' => $this->L('Адресу входу змінено — виявлено кастомну адресу за редиректом з /wp-admin/.', 'Login address changed — a custom address detected via redirect from /wp-admin/.'),
                                 'detection_method' => 'redirect:/wp-admin/ → ' . $loc,
                             ];
                         }
@@ -2847,7 +3026,7 @@ final class Detector
                     'is_custom' => false,
                     'is_hidden' => false,
                     'status_code' => $probe['status'],
-                    'note' => 'Стандартна адреса входу доступна.',
+                    'note' => $this->L($this->L('Стандартна адреса входу доступна.', 'The default login address is available.'), 'The default login address is available.'),
                     'detection_method' => 'probe:' . $path . ' (' . $probe['status'] . ')',
                 ];
             }
@@ -2874,7 +3053,7 @@ final class Detector
                             'is_custom' => true,
                             'is_hidden' => false,
                             'status_code' => $customProbe['status'],
-                            'note' => 'Адресу входу змінено — виявлено кастомну адресу за редиректом з /wp-admin/.',
+                            'note' => $this->L('Адресу входу змінено — виявлено кастомну адресу за редиректом з /wp-admin/.', 'Login address changed — a custom address detected via redirect from /wp-admin/.'),
                             'detection_method' => 'redirect:/wp-admin/ → ' . $loc,
                         ];
                     }
@@ -2903,7 +3082,7 @@ final class Detector
                     'is_custom' => true,
                     'is_hidden' => false,
                     'status_code' => $probe['status'],
-                    'note' => 'Адресу входу змінено — кастомну адресу виявлено за посиланням у HTML.',
+                    'note' => $this->L('Адресу входу змінено — кастомну адресу виявлено за посиланням у HTML.', 'Login address changed — a custom address detected via a link in HTML.'),
                     'detection_method' => 'html:' . $candidatePath,
                 ];
             }
@@ -2917,7 +3096,7 @@ final class Detector
             'is_custom' => false,
             'is_hidden' => true,
             'status_code' => $adminProbe['status'] ?? null,
-            'note' => 'Адреса за замовчуванням входу в адмін-панель була змінена власником сайту. Визначити нову адресу дистанційно неможливо — вона прихована плагіном безпеки (наприклад, WPS Hide Login, iThemes Security та ін.).',
+            'note' => $this->L('Адреса за замовчуванням входу в адмін-панель була змінена власником сайту. Визначити нову адресу дистанційно неможливо — вона прихована плагіном безпеки (наприклад, WPS Hide Login, iThemes Security та ін.).', 'The default admin login address was changed by the site owner. The new address cannot be determined remotely — it is hidden by a security plugin (e.g. WPS Hide Login, iThemes Security, etc.).'),
             'detection_method' => null,
         ];
     }
@@ -3278,8 +3457,8 @@ final class Detector
             $result['version_min'] = $m[1];
             $result['source'] = 'theme_tested';
             $result['note'] = sprintf(
-                'Визначено за полем «Tested up to» у style.css теми «%s». Точна версія WP може бути новішою.',
-                $testedThemeName ?: 'невідомо'
+                $this->L('Визначено за полем «Tested up to» у style.css теми «%s». Точна версія WP може бути новішою.', 'Detected via the “Tested up to” field in the “%s” theme style.css. The exact WP version may be newer.'),
+                $testedThemeName ?: $this->L('невідомо', 'unknown')
             );
             return $result;
         }
@@ -3301,7 +3480,7 @@ final class Detector
                 ? 'twemoji'
                 : 'rest_api';
             $result['note'] = sprintf(
-                'Точна версія прихована власником сайту. Відомо лише, що вона ≥ %s.',
+                $this->L('Точна версія прихована власником сайту. Відомо лише, що вона ≥ %s.', 'The exact version is hidden by the site owner. It is only known to be ≥ %s.'),
                 $bestMin
             );
         }
@@ -3478,7 +3657,7 @@ final class Detector
         $builders = [
             [
                 'name' => 'Elementor',
-                'description' => 'Популярний конструктор сторінок з drag-and-drop інтерфейсом.',
+                'description' => $this->trDesc('Популярний конструктор сторінок з drag-and-drop інтерфейсом.'),
                 'site' => 'https://elementor.com',
                 'body_classes' => ['elementor-page', 'elementor-default', 'elementor-editor-active'],
                 'plugin_slugs' => ['elementor', 'elementor-pro'],
@@ -3491,7 +3670,7 @@ final class Detector
             ],
             [
                 'name' => 'Divi Builder',
-                'description' => 'Конструктор від Elegant Themes (часто разом із темою Divi).',
+                'description' => $this->trDesc('Конструктор від Elegant Themes (часто разом із темою Divi).'),
                 'site' => 'https://www.elegantthemes.com',
                 'body_classes' => ['et_pb_builder', 'et_pb_pagebuilder_layout', 'et_pb_root', 'et-fb-root-ancestor'],
                 'plugin_slugs' => ['divi-builder', 'et-builder'],
@@ -3499,7 +3678,7 @@ final class Detector
             ],
             [
                 'name' => 'Bricks',
-                'description' => 'Сучасний конструктор, орієнтований на продуктивність і чистий код.',
+                'description' => $this->trDesc('Сучасний конструктор, орієнтований на продуктивність і чистий код.'),
                 'site' => 'https://bricksbuilder.io',
                 'body_classes' => ['bricks-is-frontend', 'bricks-builder'],
                 'plugin_slugs' => ['bricks', 'bricksbuilder'],
@@ -3507,7 +3686,7 @@ final class Detector
             ],
             [
                 'name' => 'Beaver Builder',
-                'description' => 'Гнучкий конструктор для дизайнерів і розробників.',
+                'description' => $this->trDesc('Гнучкий конструктор для дизайнерів і розробників.'),
                 'site' => 'https://www.wpbeaverbuilder.com',
                 'body_classes' => ['fl-builder', 'fl-builder-active', 'fl-builder-frame'],
                 'plugin_slugs' => ['beaver-builder-lite-version', 'beaver-builder', 'bb-plugin', 'bb-theme-builder', 'ultimate-addons-for-beaver-builder'],
@@ -3515,7 +3694,7 @@ final class Detector
             ],
             [
                 'name' => 'WPBakery (Visual Composer)',
-                'description' => 'Один із найпопулярніших конструкторів, особливо в темах зі стажем.',
+                'description' => $this->trDesc('Один із найпопулярніших конструкторів, особливо в темах зі стажем.'),
                 'site' => 'https://wpbakery.com',
                 'body_classes' => ['wpb_row', 'vc_row', 'vc_row-o-full-height', 'wpb_column'],
                 'plugin_slugs' => ['js_composer', 'visual_composer', 'wpbakery-visual-composer'],
@@ -3523,7 +3702,7 @@ final class Detector
             ],
             [
                 'name' => 'SiteOrigin Page Builder',
-                'description' => 'Безкоштовний конструктор від SiteOrigin.',
+                'description' => $this->trDesc('Безкоштовний конструктор від SiteOrigin.'),
                 'site' => 'https://siteorigin.com',
                 'body_classes' => ['siteorigin-panels', 'panel-grid', 'siteorigin_widget'],
                 'plugin_slugs' => ['siteorigin-panels'],
@@ -3531,7 +3710,7 @@ final class Detector
             ],
             [
                 'name' => 'Thrive Architect',
-                'description' => 'Конструктор від Thrive Themes із фокусом на конверсії.',
+                'description' => $this->trDesc('Конструктор від Thrive Themes із фокусом на конверсії.'),
                 'site' => 'https://thrivethemes.com/architect',
                 'body_classes' => [],
                 'plugin_slugs' => ['thrive-visual-editor', 'thrive-architect', 'thrive-theme-builder'],
@@ -3539,7 +3718,7 @@ final class Detector
             ],
             [
                 'name' => 'Oxygen',
-                'description' => 'Потужний конструктор для розробників, замінює стандартний шаблон.',
+                'description' => $this->trDesc('Потужний конструктор для розробників, замінює стандартний шаблон.'),
                 'site' => 'https://oxygenbuilder.com',
                 'body_classes' => [],
                 'plugin_slugs' => ['oxygen', 'oxygen-woocommerce'],
@@ -3547,7 +3726,7 @@ final class Detector
             ],
             [
                 'name' => 'Avada Live (Fusion Builder)',
-                'description' => 'Конструктор від теми Avada.',
+                'description' => $this->trDesc('Конструктор від теми Avada.'),
                 'site' => 'https://avada.theme-fusion.com',
                 'body_classes' => [],
                 'plugin_slugs' => ['fusion-builder', 'fusion-core', 'avada-builder'],
@@ -3555,7 +3734,7 @@ final class Detector
             ],
             [
                 'name' => 'Live Composer',
-                'description' => 'Безкоштовний front-end конструктор.',
+                'description' => $this->trDesc('Безкоштовний front-end конструктор.'),
                 'site' => 'https://livecomposerplugin.com',
                 'body_classes' => ['dslca-enabled'],
                 'plugin_slugs' => ['live-composer-page-builder'],
@@ -3598,7 +3777,7 @@ final class Detector
             if ($method !== null) {
                 $detected[] = [
                     'name' => $builder['name'],
-                    'description' => $builder['description'],
+                    'description' => $this->trDesc($builder['description'] ?? ''),
                     'site' => $builder['site'],
                     'detection' => $method,
                 ];
@@ -4354,9 +4533,7 @@ final class Detector
             'template' => $template,
             'extensions' => $extensions,
             'admin_url' => $adminInfo,
-            'note' => 'Виявлено лише ті розширення, що лишили сліди на перевірених '
-                . 'сторінках (asset-шляхи, коментарі). Системні плагіни без слідів '
-                . 'дистанційно не видно.',
+            'note' => $this->L('Виявлено лише ті розширення, що лишили сліди на перевірених сторінках (asset-шляхи, коментарі). Системні плагіни без слідів дистанційно не видно.', 'Only extensions that left traces on the checked pages (asset paths, comments) are shown. System plugins without traces are not visible remotely.'),
         ];
     }
 
@@ -4391,7 +4568,7 @@ final class Detector
             && preg_match('~<version>\s*([0-9][0-9.]*)\s*</version>~i', $lang, $m)) {
             $result['version'] = $m[1];
             $result['source'] = 'language';
-            $result['note'] = 'Версія мовного пакета ядра en-GB — зазвичай збігається з версією Joomla.';
+            $result['note'] = $this->L('Версія мовного пакета ядра en-GB — зазвичай збігається з версією Joomla.', 'The en-GB core language pack version — usually matches the Joomla version.');
             return $result;
         }
 
@@ -4624,7 +4801,7 @@ final class Detector
                     'path' => '/administrator/',
                     'is_default' => true,
                     'is_hidden' => false,
-                    'note' => 'Стандартна адреса панелі керування доступна.',
+                    'note' => $this->L('Стандартна адреса панелі керування доступна.', 'The default control panel address is available.'),
                 ];
             }
         }
@@ -4633,8 +4810,7 @@ final class Detector
             'path' => null,
             'is_default' => false,
             'is_hidden' => true,
-            'note' => 'Стандартна адреса /administrator/ не відповідає сторінкою входу — '
-                . 'ймовірно, її перейменовано/закрито засобами безпеки.',
+            'note' => $this->L('Стандартна адреса /administrator/ не відповідає сторінкою входу — ймовірно, її перейменовано/закрито засобами безпеки.', 'The default /administrator/ address does not respond with a login page — it was likely renamed/closed by security means.'),
         ];
     }
 
@@ -4665,9 +4841,7 @@ final class Detector
             'theme' => $theme,
             'modules' => $modules,
             'login_url' => $loginInfo,
-            'note' => 'Виявлено лише ті модулі, що лишили сліди на перевіреній сторінці '
-                . '(asset-шляхи). Версії тем/модулів дистанційно не видно — .info.yml '
-                . 'зазвичай закриті; показано імена.',
+            'note' => $this->L('Виявлено лише ті модулі, що лишили сліди на перевіреній сторінці (asset-шляхи). Версії тем/модулів дистанційно не видно — .info.yml зазвичай закриті; показано імена.', 'Only modules that left traces on the checked page (asset paths) are shown. Theme/module versions are not visible remotely — .info.yml files are usually closed; names are shown.'),
         ];
     }
 
@@ -4693,7 +4867,7 @@ final class Detector
             $result['version'] = $m[1];
             $result['source'] = 'meta-generator';
             if (substr_count($m[1], '.') < 2) {
-                $result['note'] = 'Відома лише мажорна гілка — точну версію сайт приховує.';
+                $result['note'] = $this->L('Відома лише мажорна гілка — точну версію сайт приховує.', 'Only the major branch is known — the site hides the exact version.');
             }
             return $result;
         }
@@ -4703,7 +4877,7 @@ final class Detector
                 $result['version'] = $m[1];
                 $result['source'] = 'header-x-generator';
                 if (substr_count($m[1], '.') < 2) {
-                    $result['note'] = 'Відома лише мажорна гілка — точну версію сайт приховує.';
+                    $result['note'] = $this->L('Відома лише мажорна гілка — точну версію сайт приховує.', 'Only the major branch is known — the site hides the exact version.');
                 }
                 return $result;
             }
@@ -4816,7 +4990,7 @@ final class Detector
                     'path' => '/user/login',
                     'is_default' => true,
                     'is_hidden' => false,
-                    'note' => 'Стандартна адреса входу доступна.',
+                    'note' => $this->L($this->L('Стандартна адреса входу доступна.', 'The default login address is available.'), 'The default login address is available.'),
                 ];
             }
         }
@@ -4825,8 +4999,7 @@ final class Detector
             'path' => null,
             'is_default' => false,
             'is_hidden' => true,
-            'note' => 'Стандартна адреса /user/login не відповідає формою входу — '
-                . 'ймовірно, вхід перенесено/закрито (модулі Rename Admin Paths, Shield тощо).',
+            'note' => $this->L('Стандартна адреса /user/login не відповідає формою входу — ймовірно, вхід перенесено/закрито (модулі Rename Admin Paths, Shield тощо).', 'The default /user/login address does not respond with a login form — the login was likely moved/closed (Rename Admin Paths, Shield modules, etc.).'),
         ];
     }
 
@@ -5039,7 +5212,7 @@ final class Detector
                     'signs' => ['/wp-content/', '/wp-includes/', '/wp-json', 'wp-json/', '/wp-admin'],
                     'generators' => ['WordPress'],
                     'confidence' => 'high',
-                    'description' => 'Найпопулярніша CMS у світі з відкритим кодом.',
+                    'description' => $this->trDesc('Найпопулярніша CMS у світі з відкритим кодом.'),
                     'site' => 'https://wordpress.org',
                 ],
                 'Joomla' => [
@@ -5047,28 +5220,28 @@ final class Detector
                     'weak' => ['/administrator/', '/templates/beez', 'com_content'],
                     'generators' => ['Joomla'],
                     'confidence' => 'high',
-                    'description' => 'CMS для сайтів, порталів та інтернет-магазинів.',
+                    'description' => $this->trDesc('CMS для сайтів, порталів та інтернет-магазинів.'),
                     'site' => 'https://www.joomla.org',
                 ],
                 'Drupal' => [
                     'signs' => ['/sites/default/', '/sites/all/', '/core/misc/drupal.js', 'Drupal.settings', 'drupal.org'],
                     'generators' => ['Drupal'],
                     'confidence' => 'high',
-                    'description' => 'Гнучка CMS для складних веб-проєктів.',
+                    'description' => $this->trDesc('Гнучка CMS для складних веб-проєктів.'),
                     'site' => 'https://www.drupal.org',
                 ],
                 'OpenCart' => [
                     'signs' => ['/catalog/view/javascript', 'index.php?route=', 'opencart', '/catalog/view/theme'],
                     'generators' => ['OpenCart'],
                     'confidence' => 'high',
-                    'description' => 'CMS для інтернет-магазинів.',
+                    'description' => $this->trDesc('CMS для інтернет-магазинів.'),
                     'site' => 'https://www.opencart.com',
                 ],
                 'PrestaShop' => [
                     'signs' => ['prestashop', '/modules/ps_', 'prestashop.com'],
                     'generators' => ['PrestaShop'],
                     'confidence' => 'high',
-                    'description' => 'Open-source CMS для e-commerce.',
+                    'description' => $this->trDesc('Open-source CMS для e-commerce.'),
                     'site' => 'https://www.prestashop.com',
                 ],
                 'Magento' => [
@@ -5076,7 +5249,7 @@ final class Detector
                     'weak' => ['magento'],
                     'generators' => ['Magento'],
                     'confidence' => 'high',
-                    'description' => 'Потужна платформа для електронної комерції.',
+                    'description' => $this->trDesc('Потужна платформа для електронної комерції.'),
                     'site' => 'https://magento.com',
                 ],
                 '1С-Бітрікс' => [
@@ -5084,7 +5257,7 @@ final class Detector
                     'weak' => ['bitrix'],
                     'generators' => ['Bitrix', '1С-Битрикс'],
                     'confidence' => 'high',
-                    'description' => 'Популярна українська/російська CMS.',
+                    'description' => $this->trDesc('Популярна українська/російська CMS.'),
                     'site' => 'https://www.1c-bitrix.ru',
                 ],
                 'MODX' => [
@@ -5092,28 +5265,28 @@ final class Detector
                     'weak' => ['/assets/components/'],
                     'generators' => ['MODX'],
                     'confidence' => 'high',
-                    'description' => 'Гнучка CMS з відкритим кодом.',
+                    'description' => $this->trDesc('Гнучка CMS з відкритим кодом.'),
                     'site' => 'https://modx.com',
                 ],
                 'Shopify' => [
                     'signs' => ['cdn.shopify.com', 'shopify.com/s/', 'myshopify.com'],
                     'generators' => ['Shopify'],
                     'confidence' => 'high',
-                    'description' => 'SaaS-платформа для інтернет-магазинів.',
+                    'description' => $this->trDesc('SaaS-платформа для інтернет-магазинів.'),
                     'site' => 'https://www.shopify.com',
                 ],
                 'Wix' => [
                     'signs' => ['wix.com', '_wixcidx', 'wixstatic.com', 'wix-viewer'],
                     'generators' => ['Wix'],
                     'confidence' => 'high',
-                    'description' => 'Конструктор сайтів.',
+                    'description' => $this->trDesc('Конструктор сайтів.'),
                     'site' => 'https://www.wix.com',
                 ],
                 'Tilda' => [
                     'signs' => ['tilda.ws', 'tildacdn', 'tildaapi', 'project1702'],
                     'generators' => ['Tilda'],
                     'confidence' => 'high',
-                    'description' => 'Популярний конструктор сайтів.',
+                    'description' => $this->trDesc('Популярний конструктор сайтів.'),
                     'site' => 'https://tilda.cc',
                 ],
                 'Squarespace' => [
@@ -5121,7 +5294,7 @@ final class Detector
                     'weak' => ['squarespace'],
                     'generators' => ['Squarespace'],
                     'confidence' => 'high',
-                    'description' => 'Конструктор сайтів із шаблонами.',
+                    'description' => $this->trDesc('Конструктор сайтів із шаблонами.'),
                     'site' => 'https://www.squarespace.com',
                 ],
                 'Ghost' => [
@@ -5129,7 +5302,7 @@ final class Detector
                     'weak' => ['content-api'],
                     'generators' => ['Ghost'],
                     'confidence' => 'high',
-                    'description' => 'Платформа для блогів та публікацій.',
+                    'description' => $this->trDesc('Платформа для блогів та публікацій.'),
                     'site' => 'https://ghost.org',
                 ],
                 'phpBB' => [
@@ -5137,7 +5310,7 @@ final class Detector
                     'weak' => ['phpBB'],
                     'generators' => ['phpBB'],
                     'confidence' => 'high',
-                    'description' => 'Форумний двигун на PHP.',
+                    'description' => $this->trDesc('Форумний двигун на PHP.'),
                     'site' => 'https://www.phpbb.com',
                 ],
                 'vBulletin' => [
@@ -5145,54 +5318,54 @@ final class Detector
                     'weak' => ['vbulletin'],
                     'generators' => ['vBulletin'],
                     'confidence' => 'medium',
-                    'description' => 'Форумний двигун.',
+                    'description' => $this->trDesc('Форумний двигун.'),
                     'site' => 'https://www.vbulletin.com',
                 ],
                 'WordPress.com' => [
                     'signs' => ['wp.com', 'wp-themes.com'],
                     'generators' => [],
                     'confidence' => 'medium',
-                    'description' => 'Хостинговий варіант WordPress.',
+                    'description' => $this->trDesc('Хостинговий варіант WordPress.'),
                     'site' => 'https://wordpress.com',
                 ],
             ],
             'frameworks' => [
                 'Laravel' => [
-                    'type' => 'PHP-фреймворк',
+                    'type' => $this->trCat('PHP-фреймворк'),
                     'strong' => ['laravel', 'laravel_session'],
                     'weak' => ['csrf-token'],
                     'headers' => ['Set-Cookie: laravel_session'],
-                    'description' => 'Популярний PHP-фреймворк з елегантним синтаксисом.',
+                    'description' => $this->trDesc('Популярний PHP-фреймворк з елегантним синтаксисом.'),
                     'site' => 'https://laravel.com',
                 ],
                 'Symfony' => [
-                    'type' => 'PHP-фреймворк',
+                    'type' => $this->trCat('PHP-фреймворк'),
                     'strong' => ['symfony', '_sf2_'],
                     'weak' => ['/bundles/'],
                     'headers' => ['X-Debug-Token', 'Set-Cookie: phpsession'],
-                    'description' => 'Потужний PHP-фреймворк для великих проєктів.',
+                    'description' => $this->trDesc('Потужний PHP-фреймворк для великих проєктів.'),
                     'site' => 'https://symfony.com',
                 ],
                 'Yii' => [
-                    'type' => 'PHP-фреймворк',
+                    'type' => $this->trCat('PHP-фреймворк'),
                     'signs' => ['yii.js', 'yiiframework.com', 'yii\\web\\', 'yii\\base\\'],
-                    'description' => 'Високопродуктивний PHP-фреймворк.',
+                    'description' => $this->trDesc('Високопродуктивний PHP-фреймворк.'),
                     'site' => 'https://www.yiiframework.com',
                 ],
                 'CodeIgniter' => [
-                    'type' => 'PHP-фреймворк',
+                    'type' => $this->trCat('PHP-фреймворк'),
                     'signs' => ['codeigniter', 'ci_session'],
-                    'description' => 'Легкий PHP-фреймворк.',
+                    'description' => $this->trDesc('Легкий PHP-фреймворк.'),
                     'site' => 'https://codeigniter.com',
                 ],
                 'CakePHP' => [
-                    'type' => 'PHP-фреймворк',
+                    'type' => $this->trCat('PHP-фреймворк'),
                     'signs' => ['cakephp', 'CAKEPHP'],
-                    'description' => 'PHP-фреймворк з конвенціями.',
+                    'description' => $this->trDesc('PHP-фреймворк з конвенціями.'),
                     'site' => 'https://cakephp.org',
                 ],
                 'React' => [
-                    'type' => 'JavaScript-фреймворк',
+                    'type' => $this->trCat('JavaScript-фреймворк'),
                     'signs' => [
                         'react.development.js',
                         'react.production.min.js',
@@ -5204,11 +5377,11 @@ final class Detector
                         'data-reactroot',
                         'data-react-helmet',
                     ],
-                    'description' => 'Бібліотека для побудови інтерфейсів від Meta.',
+                    'description' => $this->trDesc('Бібліотека для побудови інтерфейсів від Meta.'),
                     'site' => 'https://react.dev',
                 ],
                 'Vue.js' => [
-                    'type' => 'JavaScript-фреймворк',
+                    'type' => $this->trCat('JavaScript-фреймворк'),
                     'strong' => [
                         'vue.global.js',
                         'vue.runtime.global.js',
@@ -5220,215 +5393,215 @@ final class Detector
                         'data-v-',
                     ],
                     'weak' => ['createapp('],
-                    'description' => 'Прогресивний JS-фреймворк.',
+                    'description' => $this->trDesc('Прогресивний JS-фреймворк.'),
                     'site' => 'https://vuejs.org',
                 ],
                 'Angular' => [
-                    'type' => 'JavaScript-фреймворк',
+                    'type' => $this->trCat('JavaScript-фреймворк'),
                     'signs' => ['ng-version', 'ng-app=', 'ng-controller=', 'angular.min.js', 'angular-route'],
-                    'description' => 'Платформа від Google для SPA.',
+                    'description' => $this->trDesc('Платформа від Google для SPA.'),
                     'site' => 'https://angular.io',
                 ],
                 'Next.js' => [
-                    'type' => 'JavaScript-фреймворк',
+                    'type' => $this->trCat('JavaScript-фреймворк'),
                     'signs' => ['__next_data__', '/_next/static', '_next/image'],
-                    'description' => 'React-фреймворк із SSR.',
+                    'description' => $this->trDesc('React-фреймворк із SSR.'),
                     'site' => 'https://nextjs.org',
                 ],
                 'Nuxt.js' => [
-                    'type' => 'JavaScript-фреймворк',
+                    'type' => $this->trCat('JavaScript-фреймворк'),
                     'signs' => ['__nuxt__', '/_nuxt/'],
-                    'description' => 'Vue-фреймворк із SSR.',
+                    'description' => $this->trDesc('Vue-фреймворк із SSR.'),
                     'site' => 'https://nuxt.com',
                 ],
                 'Svelte' => [
-                    'type' => 'JavaScript-фреймворк',
+                    'type' => $this->trCat('JavaScript-фреймворк'),
                     'signs' => ['svelte/internal', 'sveltekit'],
-                    'description' => 'Компілятор для створення реактивних інтерфейсів.',
+                    'description' => $this->trDesc('Компілятор для створення реактивних інтерфейсів.'),
                     'site' => 'https://svelte.dev',
                 ],
                 'Astro' => [
-                    'type' => 'JavaScript-фреймворк',
+                    'type' => $this->trCat('JavaScript-фреймворк'),
                     'signs' => ['data-astro-cid-', 'data-astro-source-file', 'astro-island'],
-                    'description' => 'Фреймворк для швидких статичних сайтів.',
+                    'description' => $this->trDesc('Фреймворк для швидких статичних сайтів.'),
                     'site' => 'https://astro.build',
                 ],
                 'Express' => [
-                    'type' => 'Node.js-фреймворк',
+                    'type' => $this->trCat('Node.js-фреймворк'),
                     'strong' => [],
                     'weak' => [],
                     'headers' => ['X-Powered-By: Express'],
-                    'description' => 'Мінімалістичний Node.js-фреймворк.',
+                    'description' => $this->trDesc('Мінімалістичний Node.js-фреймворк.'),
                     'site' => 'https://expressjs.com',
                 ],
                 'Django' => [
-                    'type' => 'Python-фреймворк',
+                    'type' => $this->trCat('Python-фреймворк'),
                     'strong' => ['csrfmiddlewaretoken', 'django'],
                     'weak' => [],
-                    'description' => 'Python-фреймворк для швидкої розробки.',
+                    'description' => $this->trDesc('Python-фреймворк для швидкої розробки.'),
                     'site' => 'https://www.djangoproject.com',
                 ],
                 'Flask' => [
-                    'type' => 'Python-фреймворк',
+                    'type' => $this->trCat('Python-фреймворк'),
                     'strong' => ['flask'],
                     'weak' => [],
-                    'description' => 'Мікрофреймворк для Python.',
+                    'description' => $this->trDesc('Мікрофреймворк для Python.'),
                     'site' => 'https://flask.palletsprojects.com',
                 ],
                 'ASP.NET' => [
-                    'type' => '.NET-фреймворк',
+                    'type' => $this->trCat('.NET-фреймворк'),
                     'strong' => ['asp.net', '__viewstate', '.aspx'],
                     'weak' => [],
                     'headers' => ['X-AspNet-Version', 'X-Powered-By: ASP.NET'],
-                    'description' => 'Фреймворк від Microsoft.',
+                    'description' => $this->trDesc('Фреймворк від Microsoft.'),
                     'site' => 'https://dotnet.microsoft.com/apps/aspnet',
                 ],
             ],
             'technologies' => [
                 'jQuery' => [
-                    'category' => 'JavaScript-бібліотека',
+                    'category' => $this->trCat('JavaScript-бібліотека'),
                     'signs' => ['jquery.min.js', 'jquery.js', 'jquery-'],
-                    'description' => 'Популярна JS-бібліотека.',
+                    'description' => $this->trDesc('Популярна JS-бібліотека.'),
                     'site' => 'https://jquery.com',
                 ],
                 'Bootstrap' => [
-                    'category' => 'CSS-фреймворк',
+                    'category' => $this->trCat('CSS-фреймворк'),
                     'signs' => ['bootstrap.min.css', 'bootstrap.css', 'bootstrap.bundle', 'class="container"', 'class="row"'],
-                    'description' => 'CSS-фреймворк для адаптивних сайтів.',
+                    'description' => $this->trDesc('CSS-фреймворк для адаптивних сайтів.'),
                     'site' => 'https://getbootstrap.com',
                 ],
                 'Tailwind CSS' => [
-                    'category' => 'CSS-фреймворк',
+                    'category' => $this->trCat('CSS-фреймворк'),
                     'signs' => ['tailwindcss', 'tailwind.min.css', 'tw-'],
-                    'description' => 'Утилітарний CSS-фреймворк.',
+                    'description' => $this->trDesc('Утилітарний CSS-фреймворк.'),
                     'site' => 'https://tailwindcss.com',
                 ],
                 'Foundation' => [
-                    'category' => 'CSS-фреймворк',
+                    'category' => $this->trCat('CSS-фреймворк'),
                     'signs' => ['foundation.min.css', 'foundation.css'],
-                    'description' => 'Адаптивний CSS-фреймворк.',
+                    'description' => $this->trDesc('Адаптивний CSS-фреймворк.'),
                     'site' => 'https://get.foundation',
                 ],
                 'Bulma' => [
-                    'category' => 'CSS-фреймворк',
+                    'category' => $this->trCat('CSS-фреймворк'),
                     'signs' => ['bulma.min.css', 'bulma.css'],
-                    'description' => 'Сучасний CSS-фреймворк на Flexbox.',
+                    'description' => $this->trDesc('Сучасний CSS-фреймворк на Flexbox.'),
                     'site' => 'https://bulma.io',
                 ],
                 'Font Awesome' => [
-                    'category' => 'Іконки',
+                    'category' => $this->trCat('Іконки'),
                     'signs' => ['fontawesome', 'fa-', 'font-awesome'],
-                    'description' => 'Бібліотека іконок.',
+                    'description' => $this->trDesc('Бібліотека іконок.'),
                     'site' => 'https://fontawesome.com',
                 ],
                 'Google Analytics' => [
-                    'category' => 'Аналітика',
+                    'category' => $this->trCat('Аналітика'),
                     'signs' => ['google-analytics.com', 'gtag(', 'ga(\'create\'', 'gtag.js'],
-                    'description' => 'Сервіс аналітики від Google.',
+                    'description' => $this->trDesc('Сервіс аналітики від Google.'),
                     'site' => 'https://analytics.google.com',
                 ],
                 'Google Tag Manager' => [
-                    'category' => 'Тег-менеджер',
+                    'category' => $this->trCat('Тег-менеджер'),
                     'signs' => ['googletagmanager.com', 'gtm.js'],
-                    'description' => 'Система керування тегами.',
+                    'description' => $this->trDesc('Система керування тегами.'),
                     'site' => 'https://tagmanager.google.com',
                 ],
                 'Facebook Pixel' => [
-                    'category' => 'Маркетинг',
+                    'category' => $this->trCat('Маркетинг'),
                     'signs' => ['connect.facebook.net', 'fbq(', 'facebook.com/tr'],
-                    'description' => 'Інструмент відстеження конверсій Meta.',
+                    'description' => $this->trDesc('Інструмент відстеження конверсій Meta.'),
                     'site' => 'https://www.facebook.com/business/tools/meta-pixel',
                 ],
                 'Yandex.Metrika' => [
-                    'category' => 'Аналітика',
+                    'category' => $this->trCat('Аналітика'),
                     'signs' => ['mc.yandex.ru', 'yandex.ru/metrika'],
-                    'description' => 'Аналітика від Яндекс.',
+                    'description' => $this->trDesc('Аналітика від Яндекс.'),
                     'site' => 'https://metrika.yandex.com.ua',
                 ],
                 'Cloudflare' => [
-                    'category' => 'CDN / Захист',
+                    'category' => $this->trCat('CDN / Захист'),
                     'signs' => ['cloudflare.com/cdn', '__cf_bm', 'cf-ray'],
                     'headers' => ['Server: cloudflare', 'CF-RAY:'],
-                    'description' => 'CDN і захист від DDoS.',
+                    'description' => $this->trDesc('CDN і захист від DDoS.'),
                     'site' => 'https://www.cloudflare.com',
                 ],
                 'Amazon CloudFront' => [
-                    'category' => 'CDN',
+                    'category' => $this->trCat('CDN'),
                     'signs' => ['cloudfront.net', 'x-amz-cf-id'],
                     'headers' => ['Via: CloudFront', 'X-Amz-Cf-Id'],
-                    'description' => 'CDN від Amazon.',
+                    'description' => $this->trDesc('CDN від Amazon.'),
                     'site' => 'https://aws.amazon.com/cloudfront',
                 ],
                 'reCAPTCHA' => [
-                    'category' => 'Захист',
+                    'category' => $this->trCat('Захист'),
                     'signs' => ['google.com/recaptcha', 'grecaptcha'],
-                    'description' => 'Захист від ботів від Google.',
+                    'description' => $this->trDesc('Захист від ботів від Google.'),
                     'site' => 'https://www.google.com/recaptcha',
                 ],
                 'hCaptcha' => [
-                    'category' => 'Захист',
+                    'category' => $this->trCat('Захист'),
                     'signs' => ['hcaptcha.com', 'h-captcha'],
-                    'description' => 'Захист від ботів.',
+                    'description' => $this->trDesc('Захист від ботів.'),
                     'site' => 'https://www.hcaptcha.com',
                 ],
                 'Hotjar' => [
-                    'category' => 'Аналітика',
+                    'category' => $this->trCat('Аналітика'),
                     'signs' => ['static.hotjar.com', 'hjid'],
-                    'description' => 'Аналітика поведінки користувачів.',
+                    'description' => $this->trDesc('Аналітика поведінки користувачів.'),
                     'site' => 'https://www.hotjar.com',
                 ],
                 'PHP' => [
-                    'category' => 'Мова програмування',
+                    'category' => $this->trCat('Мова програмування'),
                     'signs' => [],
                     'headers' => ['X-Powered-By: PHP'],
-                    'description' => 'Серверна мова програмування.',
+                    'description' => $this->trDesc('Серверна мова програмування.'),
                     'site' => 'https://www.php.net',
                 ],
                 'Nginx' => [
-                    'category' => 'Веб-сервер',
+                    'category' => $this->trCat('Веб-сервер'),
                     'signs' => [],
                     'headers' => ['Server: nginx'],
-                    'description' => 'Високопродуктивний веб-сервер.',
+                    'description' => $this->trDesc('Високопродуктивний веб-сервер.'),
                     'site' => 'https://nginx.org',
                 ],
                 'Apache' => [
-                    'category' => 'Веб-сервер',
+                    'category' => $this->trCat('Веб-сервер'),
                     'signs' => [],
                     'headers' => ['Server: Apache'],
-                    'description' => 'Популярний веб-сервер.',
+                    'description' => $this->trDesc('Популярний веб-сервер.'),
                     'site' => 'https://httpd.apache.org',
                 ],
                 'IIS' => [
-                    'category' => 'Веб-сервер',
+                    'category' => $this->trCat('Веб-сервер'),
                     'signs' => [],
                     'headers' => ['Server: Microsoft-IIS'],
-                    'description' => 'Веб-сервер від Microsoft.',
+                    'description' => $this->trDesc('Веб-сервер від Microsoft.'),
                     'site' => 'https://www.iis.net',
                 ],
                 'LiteSpeed' => [
-                    'category' => 'Веб-сервер',
+                    'category' => $this->trCat('Веб-сервер'),
                     'signs' => [],
                     'headers' => ['Server: LiteSpeed'],
-                    'description' => 'Швидкий веб-сервер.',
+                    'description' => $this->trDesc('Швидкий веб-сервер.'),
                     'site' => 'https://www.litespeedtech.com',
                 ],
                 'Varnish' => [
-                    'category' => 'Кешування',
+                    'category' => $this->trCat('Кешування'),
                     'signs' => [],
                     'headers' => ['Via: varnish', 'X-Varnish'],
-                    'description' => 'HTTP-акселератор і кеш.',
+                    'description' => $this->trDesc('HTTP-акселератор і кеш.'),
                     'site' => 'https://varnish-cache.org',
                 ],
                 'YouTube' => [
-                    'category' => 'Відео',
+                    'category' => $this->trCat('Відео'),
                     'signs' => ['youtube.com/embed', 'youtube.com/iframe_api', 'ytplayer'],
-                    'description' => 'Відео-плеєр YouTube.',
+                    'description' => $this->trDesc('Відео-плеєр YouTube.'),
                     'site' => 'https://www.youtube.com',
                 ],
                 'Vimeo' => [
-                    'category' => 'Відео',
+                    'category' => $this->trCat('Відео'),
                     'signs' => ['player.vimeo.com', 'vimeo.com/video'],
-                    'description' => 'Відео-плеєр Vimeo.',
+                    'description' => $this->trDesc('Відео-плеєр Vimeo.'),
                     'site' => 'https://vimeo.com',
                 ],
             ],

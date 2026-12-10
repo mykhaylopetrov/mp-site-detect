@@ -384,11 +384,32 @@ for comparison: `mobile` and `desktop` (parallel requests via curl_multi):
   `location → hosting → whois → cms → frameworks → server`.
 - Cache is invalidated by: `Cache::SCHEMA_VERSION = 28`.
 
+## Languages (UK / EN)
+
+The page is bilingual with one shared template and one shared codebase:
+
+- `/` → Ukrainian (`index.php` + `lang/uk.php`), `/en/` → English (`en/index.php` + `lang/en.php`).
+- `views/home.php` renders both versions: texts via `$t`, asset/API paths via `$base`
+  (works in the domain root and in a subfolder), `<html lang>`, canonical, `hreflang="uk|en"`,
+  OG locale and FAQ JSON-LD per language.
+- The header language switch (`UA | EN`) keeps the entered URL via `?url=`.
+- `assets/js/app.js` takes all UI strings from `window.I18N` (`$t['js']`) and sends
+  `&lang=` with every `api/stream.php` request; `Detector`, `SpamProtection` and API
+  static errors respond in that language. Result caches are stored per language
+  (`<domain>.<lang>[.<sections>]`), so UK/EN results never mix.
+
 ## Structure
 
 ```
 mp-site-detect/
-├── index.php              # Main page with the form and progress checklist
+├── index.php              # UK entry (/) — sets $lang + $t, renders views/home.php
+├── en/
+│   └── index.php          # EN entry (/en/) — shared template + functionality
+├── lang/
+│   ├── uk.php             # Ukrainian strings (same keys as en.php)
+│   └── en.php             # English strings (+ window.I18N for app.js)
+├── views/
+│   └── home.php           # Shared page template (paths via $base, works in subfolders)
 ├── config.example.php     # Local settings template (commit it)
 ├── config.php             # Local secrets (PAGESPEED_API_KEY) — in .gitignore, do NOT commit
 ├── .gitignore             # Ignores config.php and cache/ contents

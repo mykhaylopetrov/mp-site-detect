@@ -40,6 +40,7 @@ use App\SpamProtection;
  *
  * Parameters:
  *   - url    : URL or domain to analyze (required)
+ *   - lang   : 'uk' (default) or 'en' — response language
  *   - force  : 1 — ignore cache, run a fresh analysis (optional)
  *   - ttl    : cache TTL in seconds (optional, 86400 by default)
  *   - only   : comma-separated list of sections (e.g. only=pagespeed)
@@ -68,14 +69,19 @@ header('Connection: keep-alive');
 header('X-Accel-Buffering: no'); // disables buffering in nginx
 header('Access-Control-Allow-Origin: *');
 
+$lang = strtolower(trim((string)($_GET['lang'] ?? 'uk')));
+if ($lang !== 'en' && $lang !== 'uk') {
+    $lang = 'uk';
+}
+
 $spamGuard = (new SpamProtection())->guard([
     'csrf_token' => $_GET['csrf_token'] ?? null,
     'hp' => $_GET['hp'] ?? null,
     'js' => $_GET['js'] ?? null,
     'ts' => $_GET['ts'] ?? null,
-]);
+], $lang);
 if (!$spamGuard['ok']) {
-    mp_stream_send('error', ['error' => $spamGuard['error'] ?? 'Запит відхилено системою захисту']);
+    mp_stream_send('error', ['error' => $spamGuard['error'] ?? ($lang === 'en' ? 'Request rejected by the protection system' : 'Запит відхилено системою захисту')]);
     exit;
 }
 
@@ -89,7 +95,7 @@ function mp_stream_send(string $name, $data): void
 {
     $payload = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if ($payload === false) {
-        $payload = '{"error":"Помилка серіалізації"}';
+        $payload = '{"error":"Serialization error"}';
     }
     echo 'event: ' . $name . "\n";
     echo 'data: ' . $payload . "\n\n";
@@ -125,7 +131,7 @@ function mp_stream_emit_result(array $data): void
 
 $raw = $_GET['url'] ?? '';
 if (!is_string($raw) || trim($raw) === '') {
-    mp_stream_send('error', ['error' => 'Не введено URL або домен']);
+    mp_stream_send('error', ['error' => $lang === 'en' ? 'Enter a URL or domain' : 'Не введено URL або домен']);
     exit;
 }
 
@@ -158,14 +164,17 @@ $only = mp_stream_parse_sections($_GET['only'] ?? null);
 $skip = mp_stream_parse_sections($_GET['skip'] ?? null);
 
 try {
-    $detector = new Detector($raw);
+    $detector = new Detector($raw, $lang);
     $normalizedDomain = $detector->getDomain();
 
     $cache = new Cache(null, $ttl);
     // only=... mode is cached under a separate key (suffix without ':' and '/',
     // because Cache::hashDomain strips everything after them) so parallel streams
     // (main + pagespeed) do not overwrite each other's records.
-    $cacheKey = !empty($only) ? $normalizedDomain . '.' . implode('.', $only) : $normalizedDomain;
+    $cacheKey = $normalizedDomain . '.' . $lang;
+    if (!empty($only)) {
+        $cacheKey .= '.' . implode('.', $only);
+    }
 
     if (!$force) {
         $cached = $cache->get($cacheKey);

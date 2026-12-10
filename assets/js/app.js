@@ -8,6 +8,13 @@
 (() => {
     'use strict';
 
+    /* ------------------------- I18N --------------------------------- */
+    const LANG = window.APP_LANG || document.documentElement.lang || 'uk';
+    const STR = window.I18N || {};
+    const tr = (k) => (STR[k] !== undefined ? STR[k] : k);
+    const APP_BASE = window.APP_BASE || '';
+    const API_URL = window.API_URL || 'api/stream.php';
+
     /* ------------------------- DOM refs ----------------------------- */
     const form = document.getElementById('check-form');
     const input = document.getElementById('url-input');
@@ -30,6 +37,14 @@
     const csrfField = document.getElementById('csrf_token');
     const jsTokenField = document.getElementById('js_token');
     const formLoadedAtField = document.getElementById('form_loaded_at');
+    const langLink = document.getElementById('langLink');
+    const langBase = langLink ? String(langLink.getAttribute('href') || '').split('?')[0] : null;
+    const syncLangLink = () => {
+        if (!langLink || !langBase) return;
+        const v = input.value.trim();
+        langLink.setAttribute('href', v ? langBase + '?url=' + encodeURIComponent(v) : langBase);
+    };
+    syncLangLink();
 
     /* ------------------------- Spam protection init ----------------- */
     const randomHex = (len) => {
@@ -75,7 +90,7 @@
         try {
             const d = new Date(iso);
             if (isNaN(d.getTime())) return iso;
-            return d.toLocaleString('uk-UA', {
+            return d.toLocaleString(tr('locale') || 'uk-UA', {
                 year: 'numeric',
                 month: '2-digit',
                 day: '2-digit',
@@ -93,17 +108,17 @@
         const then = new Date(iso).getTime();
         if (!then || isNaN(then)) return '';
         const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000));
-        if (diffSec < 60) return 'щойно';
+        if (diffSec < 60) return tr('age_now');
         if (diffSec < 3600) {
             const m = Math.floor(diffSec / 60);
-            return `${m} хв тому`;
+            return `${m} ${tr('age_min')}`;
         }
         if (diffSec < 86400) {
             const h = Math.floor(diffSec / 3600);
-            return `${h} год тому`;
+            return `${h} ${tr('age_hour')}`;
         }
         const d = Math.floor(diffSec / 86400);
-        return `${d} д тому`;
+        return `${d} ${tr('age_day')}`;
     };
 
     const showCachedBadge = (cachedAt) => {
@@ -122,7 +137,7 @@
 
     const validateUrl = (value) => {
         const trimmed = (value || '').trim();
-        if (!trimmed) return { ok: false, msg: 'Введіть URL або домен' };
+        if (!trimmed) return { ok: false, msg: tr('err_empty_url') };
 
         const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
 
@@ -130,12 +145,12 @@
         try {
             host = new URL(normalized).hostname;
         } catch {
-            return { ok: false, msg: 'Некоректний формат URL' };
+            return { ok: false, msg: tr('err_bad_url') };
         }
 
         const domainPattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i;
         if (!domainPattern.test(host)) {
-            return { ok: false, msg: 'Некоректне ім\'я домену' };
+            return { ok: false, msg: tr('err_bad_domain') };
         }
 
         return { ok: true, value: trimmed };
@@ -222,7 +237,7 @@
     /* ------------------------- Rendering ---------------------------- */
     const renderDefinitions = (data) => {
         if (!data || Object.keys(data).length === 0) {
-            return '<p class="empty">Інформацію не знайдено</p>';
+            return '<p class="empty">' + escapeHtml(tr('empty_info')) + '</p>';
         }
         const rows = Object.entries(data).map(([key, value]) => `
             <dt class="defs__term">${escapeHtml(key)}</dt>
@@ -233,7 +248,7 @@
 
     const renderTags = (items) => {
         if (!items || items.length === 0) {
-            return '<p class="empty">Не виявлено</p>';
+            return '<p class="empty">' + escapeHtml(tr('empty_none')) + '</p>';
         }
         return `<div class="tech-list">${items.map(item => {
             const confidence = (item.confidence || 'medium').toLowerCase();
@@ -259,9 +274,9 @@
     const renderWordPress = (wp) => {
         const parts = [];
         const methodLabels = {
-            body_class: 'клас <body>',
-            plugin: 'наявний плагін',
-            html: 'HTML-розмітка',
+            body_class: tr('method_body_class'),
+            plugin: tr('method_plugin'),
+            html: tr('method_html'),
         };
 
         // Version
@@ -271,40 +286,40 @@
         // wp.version_note  — explanation for the user
         if (wp.version) {
             const sourceLabels = {
-                generator: 'мета-тег <em>generator</em>',
-                readme: 'файл <em>/readme.html</em>',
-                theme_tested: 'поле <em>Tested up to</em> теми',
+                generator: tr('src_generator'),
+                readme: tr('src_readme'),
+                theme_tested: tr('src_theme_tested'),
             };
             const sourceHtml = sourceLabels[wp.version_source]
-                ? ` <span class="wp-version__source" title="Джерело: ${sourceLabels[wp.version_source].replace(/<[^>]+>/g, '')}">(${sourceLabels[wp.version_source]})</span>`
+                ? ` <span class="wp-version__source" title="${tr('src_title')} ${sourceLabels[wp.version_source].replace(/<[^>]+>/g, '')}">(${sourceLabels[wp.version_source]})</span>`
                 : '';
             const noteHtml = wp.version_note
                 ? `<div class="wp-version__note">${escapeHtml(wp.version_note)}</div>`
                 : '';
             parts.push(`<div class="wp-version">
-                <span class="wp-version__label">Версія WordPress:</span>
+                <span class="wp-version__label">${tr('wp_version')}</span>
                 <span class="wp-version__value">${escapeHtml(wp.version)}</span>${sourceHtml}
                 ${noteHtml}
             </div>`);
         } else if (wp.version_min) {
             const sourceLabels = {
-                rest_api: 'наявні маршрути <em>/wp-json/</em>',
-                twemoji: 'версія twemoji у <em>wp-emoji-release.min.js</em>',
+                rest_api: tr('src_rest'),
+                twemoji: tr('src_twemoji'),
             };
             const sourceHtml = sourceLabels[wp.version_source]
-                ? ` <span class="wp-version__source" title="Джерело: ${sourceLabels[wp.version_source].replace(/<[^>]+>/g, '')}">(${sourceLabels[wp.version_source]})</span>`
+                ? ` <span class="wp-version__source" title="${tr('src_title')} ${sourceLabels[wp.version_source].replace(/<[^>]+>/g, '')}">(${sourceLabels[wp.version_source]})</span>`
                 : '';
-            parts.push(`<div class="wp-version wp-version--approx" title="Мета-тег generator прибрано, /readme.html заблоковано — визначено лише нижню межу">
-                <span class="wp-version__label">Версія WordPress:</span>
+            parts.push(`<div class="wp-version wp-version--approx" title="${tr('wp_version_approx_title')}">
+                <span class="wp-version__label">${tr('wp_version')}</span>
                 <span class="wp-version__value">≥ ${escapeHtml(wp.version_min)}</span>${sourceHtml}
-                <div class="wp-version__note">${escapeHtml(wp.version_note || 'Точна версія прихована власником сайту.')}</div>
+                <div class="wp-version__note">${escapeHtml(wp.version_note || tr('wp_version_hidden_note'))}</div>
             </div>`);
         } else {
             const isWordpressDetected = wp.theme || wp.parent_theme || (wp.page_builders && wp.page_builders.length) || (wp.plugins && wp.plugins.length);
             if (isWordpressDetected) {
-                parts.push(`<div class="wp-version wp-version--hidden" title="Мета-тег generator прибрано, /readme.html заблоковано — точна версія недоступна">
-                    <span class="wp-version__label">Версія WordPress:</span>
-                    <span class="wp-version__value">прихована</span>
+                parts.push(`<div class="wp-version wp-version--hidden" title="${tr('wp_version_hidden_title')}">
+                    <span class="wp-version__label">${tr('wp_version')}</span>
+                    <span class="wp-version__value">${tr('hidden_value')}</span>
                 </div>`);
             }
         }
@@ -314,12 +329,12 @@
             const t = wp.theme;
             parts.push(`<div class="wp-theme">
                 <div class="wp-theme__heading">
-                    <span class="wp-theme__label">Активна тема</span>
+                    <span class="wp-theme__label">${tr('wp_theme')}</span>
                     <span class="wp-theme__name">${escapeHtml(t.name || t.slug || '—')}${
                         t.version ? ' <span class="wp-theme__version">v' + escapeHtml(t.version) + '</span>' : ''
                     }</span>
                 </div>
-                ${t.author ? '<div class="wp-theme__author">Автор: ' + escapeHtml(t.author) + '</div>' : ''}
+                ${t.author ? '<div class="wp-theme__author">' + tr('wp_author') + ' ' + escapeHtml(t.author) + '</div>' : ''}
                 ${t.description ? '<p class="wp-theme__desc">' + escapeHtml(t.description) + '</p>' : ''}
                 ${t.homepage ? '<a class="wp-theme__link" href="' + escapeHtml(t.homepage) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(t.homepage) + ' →</a>' : ''}
                 <div class="wp-theme__slug">Slug: <code>${escapeHtml(t.slug || '')}</code></div>
@@ -331,12 +346,12 @@
             const p = wp.parent_theme;
             parts.push(`<div class="wp-theme wp-theme--parent">
                 <div class="wp-theme__heading">
-                    <span class="wp-theme__label">Parent-тема</span>
+                    <span class="wp-theme__label">${tr('wp_parent')}</span>
                     <span class="wp-theme__name">${escapeHtml(p.name || p.slug || '—')}${
                         p.version ? ' <span class="wp-theme__version">v' + escapeHtml(p.version) + '</span>' : ''
                     }</span>
                 </div>
-                ${p.author ? '<div class="wp-theme__author">Автор: ' + escapeHtml(p.author) + '</div>' : ''}
+                ${p.author ? '<div class="wp-theme__author">' + tr('wp_author') + ' ' + escapeHtml(p.author) + '</div>' : ''}
                 ${p.homepage ? '<a class="wp-theme__link" href="' + escapeHtml(p.homepage) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(p.homepage) + ' →</a>' : ''}
                 <div class="wp-theme__slug">Slug: <code>${escapeHtml(p.slug || '')}</code></div>
             </div>`);
@@ -363,7 +378,7 @@
 
             parts.push(`<div class="wp-page-builders">
                 <div class="wp-page-builders__heading">
-                    <span class="wp-page-builders__label">Конструктор${builders.length > 1 ? 'и' : ''} сторінок (${builders.length}):</span>
+                    <span class="wp-page-builders__label">${builders.length > 1 ? tr('wp_builders_pl') : tr('wp_builders_sg')}${tr('wp_builders_of') ? ' ' + tr('wp_builders_of') : ''} (${builders.length}):</span>
                 </div>
                 <div class="wp-page-builders__list">${items}</div>
             </div>`);
@@ -374,22 +389,22 @@
             const woo = wp.woocommerce;
             const wooItems = [];
             if (woo.version) {
-                wooItems.push(`<div class="wp-woo__row"><strong>Версія:</strong> ${escapeHtml(woo.version)}</div>`);
+                wooItems.push(`<div class="wp-woo__row"><strong>${tr('wp_woo_version')}</strong> ${escapeHtml(woo.version)}</div>`);
             }
             const urls = woo.urls || {};
             const urlFlags = [];
-            if (urls.shop) urlFlags.push('магазин');
-            if (urls.cart) urlFlags.push('кошик');
-            if (urls.checkout) urlFlags.push('оформлення');
-            if (urls.my_account) urlFlags.push('особистий кабінет');
+            if (urls.shop) urlFlags.push(tr('wp_woo_shop'));
+            if (urls.cart) urlFlags.push(tr('wp_woo_cart'));
+            if (urls.checkout) urlFlags.push(tr('wp_woo_checkout'));
+            if (urls.my_account) urlFlags.push(tr('wp_woo_account'));
             if (urlFlags.length) {
-                wooItems.push(`<div class="wp-woo__row"><strong>Сторінки WooCommerce:</strong> ${urlFlags.map(escapeHtml).join(', ')}</div>`);
+                wooItems.push(`<div class="wp-woo__row"><strong>${tr('wp_woo_pages')}</strong> ${urlFlags.map(escapeHtml).join(', ')}</div>`);
             }
             if (Array.isArray(woo.payment_gateways) && woo.payment_gateways.length) {
-                wooItems.push(`<div class="wp-woo__row"><strong>Оплата:</strong> ${woo.payment_gateways.map(escapeHtml).join(', ')}</div>`);
+                wooItems.push(`<div class="wp-woo__row"><strong>${tr('wp_woo_pay')}</strong> ${woo.payment_gateways.map(escapeHtml).join(', ')}</div>`);
             }
             if (Array.isArray(woo.shipping_modules) && woo.shipping_modules.length) {
-                wooItems.push(`<div class="wp-woo__row"><strong>Доставка:</strong> ${woo.shipping_modules.map(escapeHtml).join(', ')}</div>`);
+                wooItems.push(`<div class="wp-woo__row"><strong>${tr('wp_woo_ship')}</strong> ${woo.shipping_modules.map(escapeHtml).join(', ')}</div>`);
             }
             parts.push(`<div class="wp-woo">
                 <div class="wp-woo__heading">🛒 WooCommerce</div>
@@ -407,7 +422,7 @@
                     ${p.site ? '<a class="wp-plugin__link" href="' + escapeHtml(p.site) + '" target="_blank" rel="noopener noreferrer">↗</a>' : ''}
                 </div>
             `).join('');
-            parts.push(`<div class="wp-plugins"><h4 class="wp-plugins__title">Виявлені плагіни (${wp.plugins.length}):</h4><div class="wp-plugins__list">${pluginList}</div></div>`);
+            parts.push(`<div class="wp-plugins"><h4 class="wp-plugins__title">${tr('wp_plugins')} (${wp.plugins.length}):</h4><div class="wp-plugins__list">${pluginList}</div></div>`);
         }
 
         if (wp.note) {
@@ -419,20 +434,20 @@
             const li = wp.login_url;
             if (li.is_hidden) {
                 parts.push(`<div class="wp-login wp-login--hidden">
-                    <span class="wp-login__label">Адмін-панель</span>
-                    <span class="wp-login__badge wp-login__badge--hidden">приховано</span>
-                    <div class="wp-login__note">${escapeHtml(li.note || 'Адреса за замовчуванням входу в адмін-панель була змінена власником сайту.')}</div>
+                    <span class="wp-login__label">${tr('wp_admin')}</span>
+                    <span class="wp-login__badge wp-login__badge--hidden">${tr('wp_badge_hidden')}</span>
+                    <div class="wp-login__note">${escapeHtml(li.note || tr('wp_login_default_note'))}</div>
                 </div>`);
             } else if (li.url) {
                 const isCustom = li.is_custom;
                 const badgeClass = isCustom ? 'wp-login__badge--custom' : '';
-                const badgeText = isCustom ? 'кастомна' : 'стандартна';
+                const badgeText = isCustom ? tr('wp_badge_custom') : tr('wp_badge_std');
                 const blockClass = isCustom ? 'wp-login--custom' : '';
                 parts.push(`<div class="wp-login ${blockClass}">
-                    <span class="wp-login__label">Адмін-панель</span>
+                    <span class="wp-login__label">${tr('wp_admin')}</span>
                     <a class="wp-login__url" href="${escapeHtml(li.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(li.url)}</a>
                     <span class="wp-login__badge ${badgeClass}">${escapeHtml(badgeText)}</span>
-                    ${li.path && li.path !== li.url ? `<span class="wp-login__note">Шлях: <code>${escapeHtml(li.path)}</code></span>` : ''}
+                    ${li.path && li.path !== li.url ? `<span class="wp-login__note">${tr('wp_path')} <code>${escapeHtml(li.path)}</code></span>` : ''}
                     ${li.note ? `<div class="wp-login__note">${escapeHtml(li.note)}</div>` : ''}
                 </div>`);
             }
@@ -448,22 +463,22 @@
         // Core version
         if (j.version) {
             const sourceLabels = {
-                generator: 'мета-тег generator',
-                manifest: 'файл <em>/administrator/manifests/files/joomla.xml</em>',
-                language: 'файл <em>/language/en-GB/en-GB.xml</em>',
+                generator: tr('src_joomla_generator'),
+                manifest: tr('src_joomla_manifest'),
+                language: tr('src_joomla_language'),
             };
             const sourceHtml = sourceLabels[j.version_source]
                 ? ` <span class="wp-version__source">(${sourceLabels[j.version_source]})</span>`
                 : '';
             parts.push(`<div class="wp-version">
-                <span class="wp-version__label">Версія Joomla:</span>
+                <span class="wp-version__label">${tr('joomla_version')}</span>
                 <span class="wp-version__value">${escapeHtml(j.version)}</span>${sourceHtml}
                 ${j.version_note ? `<div class="wp-version__note">${escapeHtml(j.version_note)}</div>` : ''}
             </div>`);
         } else if (j.template || (Array.isArray(j.extensions) && j.extensions.length)) {
             parts.push(`<div class="wp-version wp-version--hidden">
-                <span class="wp-version__label">Версія Joomla:</span>
-                <span class="wp-version__value">прихована</span>
+                <span class="wp-version__label">${tr('joomla_version')}</span>
+                <span class="wp-version__value">${tr('hidden_value')}</span>
             </div>`);
         }
 
@@ -472,12 +487,12 @@
             const t = j.template;
             parts.push(`<div class="wp-theme">
                 <div class="wp-theme__heading">
-                    <span class="wp-theme__label">Активний шаблон</span>
+                    <span class="wp-theme__label">${tr('joomla_template')}</span>
                     <span class="wp-theme__name">${escapeHtml(t.name || t.slug || '—')}${
                         t.version ? ' <span class="wp-theme__version">v' + escapeHtml(t.version) + '</span>' : ''
                     }</span>
                 </div>
-                ${t.author ? '<div class="wp-theme__author">Автор: ' + escapeHtml(t.author) + '</div>' : ''}
+                ${t.author ? '<div class="wp-theme__author">' + tr('wp_author') + ' ' + escapeHtml(t.author) + '</div>' : ''}
                 ${t.description ? '<p class="wp-theme__desc">' + escapeHtml(t.description) + '</p>' : ''}
                 <div class="wp-theme__slug">Slug: <code>${escapeHtml(t.slug || '')}</code></div>
             </div>`);
@@ -492,7 +507,7 @@
                     }</span>
                 </div>
             `).join('');
-            parts.push(`<div class="wp-plugins"><h4 class="wp-plugins__title">Виявлені розширення (${j.extensions.length}):</h4><div class="wp-plugins__list">${extList}</div></div>`);
+            parts.push(`<div class="wp-plugins"><h4 class="wp-plugins__title">${tr('joomla_ext')} (${j.extensions.length}):</h4><div class="wp-plugins__list">${extList}</div></div>`);
         }
 
         if (j.note) {
@@ -504,15 +519,15 @@
             const ad = j.admin_url;
             if (ad.is_hidden) {
                 parts.push(`<div class="wp-login wp-login--hidden">
-                    <span class="wp-login__label">Адмін-панель</span>
-                    <span class="wp-login__badge wp-login__badge--hidden">приховано</span>
+                    <span class="wp-login__label">${tr('wp_admin')}</span>
+                    <span class="wp-login__badge wp-login__badge--hidden">${tr('wp_badge_hidden')}</span>
                     <div class="wp-login__note">${escapeHtml(ad.note || '')}</div>
                 </div>`);
             } else if (ad.url) {
                 parts.push(`<div class="wp-login">
-                    <span class="wp-login__label">Адмін-панель</span>
+                    <span class="wp-login__label">${tr('wp_admin')}</span>
                     <a class="wp-login__url" href="${escapeHtml(ad.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ad.url)}</a>
-                    <span class="wp-login__badge">стандартна</span>
+                    <span class="wp-login__badge">${tr('wp_badge_std')}</span>
                     ${ad.note ? `<div class="wp-login__note">${escapeHtml(ad.note)}</div>` : ''}
                 </div>`);
             }
@@ -528,22 +543,22 @@
         // Core version
         if (d.version) {
             const sourceLabels = {
-                changelog: 'файл <em>/core/CHANGELOG.txt</em>',
-                'meta-generator': 'мета-тег generator',
-                'header-x-generator': 'заголовок <em>X-Generator</em>',
+                changelog: tr('src_drupal_changelog'),
+                'meta-generator': tr('src_drupal_generator'),
+                'header-x-generator': tr('src_drupal_header'),
             };
             const sourceHtml = sourceLabels[d.version_source]
                 ? ` <span class="wp-version__source">(${sourceLabels[d.version_source]})</span>`
                 : '';
             parts.push(`<div class="wp-version">
-                <span class="wp-version__label">Версія Drupal:</span>
+                <span class="wp-version__label">${tr('drupal_version')}</span>
                 <span class="wp-version__value">${escapeHtml(d.version)}</span>${sourceHtml}
                 ${d.version_note ? `<div class="wp-version__note">${escapeHtml(d.version_note)}</div>` : ''}
             </div>`);
         } else if (d.theme || (Array.isArray(d.modules) && d.modules.length)) {
             parts.push(`<div class="wp-version wp-version--hidden">
-                <span class="wp-version__label">Версія Drupal:</span>
-                <span class="wp-version__value">прихована</span>
+                <span class="wp-version__label">${tr('drupal_version')}</span>
+                <span class="wp-version__value">${tr('hidden_value')}</span>
             </div>`);
         }
 
@@ -552,7 +567,7 @@
             const t = d.theme;
             parts.push(`<div class="wp-theme">
                 <div class="wp-theme__heading">
-                    <span class="wp-theme__label">Активна тема</span>
+                    <span class="wp-theme__label">${tr('wp_theme')}</span>
                     <span class="wp-theme__name">${escapeHtml(t.name || t.slug || '—')}${
                         t.version ? ' <span class="wp-theme__version">v' + escapeHtml(t.version) + '</span>' : ''
                     }</span>
@@ -568,7 +583,7 @@
                     <span class="wp-plugin__name">${escapeHtml(mm.name)}</span>
                 </div>
             `).join('');
-            parts.push(`<div class="wp-plugins"><h4 class="wp-plugins__title">Виявлені модулі (${d.modules.length}):</h4><div class="wp-plugins__list">${modList}</div></div>`);
+            parts.push(`<div class="wp-plugins"><h4 class="wp-plugins__title">${tr('drupal_modules')} (${d.modules.length}):</h4><div class="wp-plugins__list">${modList}</div></div>`);
         }
 
         if (d.note) {
@@ -580,15 +595,15 @@
             const li = d.login_url;
             if (li.is_hidden) {
                 parts.push(`<div class="wp-login wp-login--hidden">
-                    <span class="wp-login__label">Адмін-панель</span>
-                    <span class="wp-login__badge wp-login__badge--hidden">приховано</span>
+                    <span class="wp-login__label">${tr('wp_admin')}</span>
+                    <span class="wp-login__badge wp-login__badge--hidden">${tr('wp_badge_hidden')}</span>
                     <div class="wp-login__note">${escapeHtml(li.note || '')}</div>
                 </div>`);
             } else if (li.url) {
                 parts.push(`<div class="wp-login">
-                    <span class="wp-login__label">Адмін-панель</span>
+                    <span class="wp-login__label">${tr('wp_admin')}</span>
                     <a class="wp-login__url" href="${escapeHtml(li.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(li.url)}</a>
-                    <span class="wp-login__badge">стандартна</span>
+                    <span class="wp-login__badge">${tr('wp_badge_std')}</span>
                     ${li.note ? `<div class="wp-login__note">${escapeHtml(li.note)}</div>` : ''}
                 </div>`);
             }
@@ -599,9 +614,9 @@
 
     const renderSiteInfo = (site) => {
         const data = {};
-        if (site.title) data['Заголовок'] = site.title;
-        if (site.description) data['Опис'] = site.description;
-        if (site.generator) data['Генератор'] = site.generator;
+        if (site.title) data[tr('site_title')] = site.title;
+        if (site.description) data[tr('site_desc')] = site.description;
+        if (site.generator) data[tr('site_gen')] = site.generator;
         return renderDefinitions(data);
     };
 
@@ -643,75 +658,76 @@
 
     /* ------------------------- Section renderers -------------------- */
     const cardMeta = {
-        location:   { icon: '🌍', title: 'Місцезнаходження' },
-        hosting:    { icon: '🏢', title: 'Хостинг-провайдер' },
-        whois:      { icon: '📋', title: 'WHOIS-інформація' },
-        cms:        { icon: '⚙️', title: 'Система керування (CMS)', full: true },
-        frameworks: { icon: '🧩', title: 'Фреймворки' },
-        server:     { icon: '🖥️', title: 'Веб-сервер', full: true },
-        pagespeed:  { icon: '⚡', title: 'PageSpeed', full: true },
+        location:   { icon: '🌍', title: tr('card_location') },
+        hosting:    { icon: '🏢', title: tr('card_hosting') },
+        whois:      { icon: '📋', title: tr('card_whois') },
+        cms:        { icon: '⚙️', title: tr('card_cms'), full: true },
+        frameworks: { icon: '🧩', title: tr('card_frameworks') },
+        server:     { icon: '🖥️', title: tr('card_server'), full: true },
+        pagespeed:  { icon: '⚡', title: tr('card_pagespeed'), full: true },
     };
 
     const renderServer = (data) => {
-        if (!data) return '<p class="empty">Інформацію не знайдено</p>';
+        if (!data) return '<p class="empty">' + escapeHtml(tr('empty_info')) + '</p>';
         const parts = [];
         const rows = [];
 
         // 1. web server
-        const name = (data.name && data.name !== 'невідомо') ? data.name : (data.raw || 'невідомо');
+        const unknownLabel = tr('srv_unknown');
+        const name = (data.name && data.name !== unknownLabel) ? data.name : (data.raw || unknownLabel);
         let serverLabel = data.version ? escapeHtml(name) + ' / ' + escapeHtml(data.version) : escapeHtml(name);
         if (data.server_modules && typeof data.server_modules === 'object') {
             const mods = Object.entries(data.server_modules).map(([k, v]) => escapeHtml(k) + (v ? '/' + escapeHtml(v) : '')).join(', ');
             if (mods) serverLabel += ' <em>(' + mods + ')</em>';
         }
-        rows.push('<dt class="defs__term">Веб-сервер</dt><dd class="defs__def">' + serverLabel + '</dd>');
+        rows.push('<dt class="defs__term">' + tr('srv_web') + '</dt><dd class="defs__def">' + serverLabel + '</dd>');
 
         // 1b. protocol (real stack fact: HTTP/1.1 vs HTTP/2)
         if (data.http_version) {
-            rows.push('<dt class="defs__term">Протокол</dt><dd class="defs__def">' + escapeHtml(data.http_version) + '</dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_proto') + '</dt><dd class="defs__def">' + escapeHtml(data.http_version) + '</dd>');
         }
 
         // 2. Node.js
         if (data.node_present) {
-            const v = data.node_version ? 'v' + escapeHtml(data.node_version) + (data.node_source ? ' <em>(' + escapeHtml(data.node_source) + ')</em>' : '') : 'присутній (версія прихована)';
+            const v = data.node_version ? 'v' + escapeHtml(data.node_version) + (data.node_source ? ' <em>(' + escapeHtml(data.node_source) + ')</em>' : '') : tr('srv_present_hidden');
             rows.push('<dt class="defs__term">Node.js</dt><dd class="defs__def">' + v + '</dd>');
         } else {
-            rows.push('<dt class="defs__term">Node.js</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">не виявлено</span></dd>');
+            rows.push('<dt class="defs__term">Node.js</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">' + tr('srv_not_found') + '</span></dd>');
         }
 
         // 3. PHP
         if (data.php_version) {
-            rows.push('<dt class="defs__term">PHP</dt><dd class="defs__def"><code>PHP/' + escapeHtml(data.php_version) + '</code> <em>(' + escapeHtml(data.php_version_source || 'X-Powered-By') + ')</em></dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_php') + '</dt><dd class="defs__def"><code>PHP/' + escapeHtml(data.php_version) + '</code> <em>(' + escapeHtml(data.php_version_source || 'X-Powered-By') + ')</em></dd>');
         } else if (data.php_present) {
-            rows.push('<dt class="defs__term">PHP</dt><dd class="defs__def">присутній (версія прихована)' + (data.php_source ? ' <em>(' + escapeHtml(data.php_source) + ')</em>' : '') + '</dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_php') + '</dt><dd class="defs__def">' + tr('srv_present_hidden') + (data.php_source ? ' <em>(' + escapeHtml(data.php_source) + ')</em>' : '') + '</dd>');
         } else if (data.powered_by && /php/i.test(data.powered_by)) {
-            rows.push('<dt class="defs__term">PHP</dt><dd class="defs__def">присутній (версія прихована)</dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_php') + '</dt><dd class="defs__def">' + tr('srv_present_hidden') + '</dd>');
         } else {
-            rows.push('<dt class="defs__term">PHP</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">не виявлено</span></dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_php') + '</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">' + tr('srv_not_found') + '</span></dd>');
         }
 
         // 4. Python
         if (data.python_present) {
-            const v = data.python_version ? 'v' + escapeHtml(data.python_version) + (data.python_source ? ' <em>(' + escapeHtml(data.python_source) + ')</em>' : '') : 'присутній (версія прихована)';
-            rows.push('<dt class="defs__term">Python</dt><dd class="defs__def">' + v + '</dd>');
+            const v = data.python_version ? 'v' + escapeHtml(data.python_version) + (data.python_source ? ' <em>(' + escapeHtml(data.python_source) + ')</em>' : '') : tr('srv_present_hidden');
+            rows.push('<dt class="defs__term">' + tr('srv_python') + '</dt><dd class="defs__def">' + v + '</dd>');
         } else {
-            rows.push('<dt class="defs__term">Python</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">не виявлено</span></dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_python') + '</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">' + tr('srv_not_found') + '</span></dd>');
         }
 
         // 5. CDN
         if (data.cdn_provider) {
-            rows.push('<dt class="defs__term">CDN</dt><dd class="defs__def">' + escapeHtml(data.cdn_provider) + (data.cdn_detection ? ' <em>(' + escapeHtml(data.cdn_detection) + ')</em>' : '') + '</dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_cdn') + '</dt><dd class="defs__def">' + escapeHtml(data.cdn_provider) + (data.cdn_detection ? ' <em>(' + escapeHtml(data.cdn_detection) + ')</em>' : '') + '</dd>');
         } else {
-            rows.push('<dt class="defs__term">CDN</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">не виявлено</span></dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_cdn') + '</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">' + tr('srv_not_found') + '</span></dd>');
         }
 
         // 6. Database
         if (data.dbms) {
             const dbVer = data.db_version ? ' v' + escapeHtml(data.db_version) : '';
             const dbSrc = data.db_source ? ' <em>(' + escapeHtml(data.db_source) + ')</em>' : '';
-            rows.push('<dt class="defs__term">База даних</dt><dd class="defs__def">' + escapeHtml(data.dbms) + dbVer + dbSrc + '</dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_db') + '</dt><dd class="defs__def">' + escapeHtml(data.dbms) + dbVer + dbSrc + '</dd>');
         } else {
-            rows.push('<dt class="defs__term">База даних</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">не виявлено</span></dd>');
+            rows.push('<dt class="defs__term">' + tr('srv_db') + '</dt><dd class="defs__def"><span class="empty" style="padding:0;font-style:normal">' + tr('srv_not_found') + '</span></dd>');
         }
 
         parts.push('<dl class="defs">' + rows.join('') + '</dl>');
@@ -735,7 +751,7 @@
     };
 
     const renderCms = (items) => {
-        if (!items || items.length === 0) return '<p class="empty">Не виявлено</p>';
+        if (!items || items.length === 0) return '<p class="empty">' + escapeHtml(tr('empty_none')) + '</p>';
         return `<div class="tech-list">${items.map(item => {
             const confidence = (item.confidence || 'medium').toLowerCase();
             const tagHtml = `<span class="tech-item__tag tech-item__tag--${confidence}">${escapeHtml(confidence)}</span>`;
@@ -768,7 +784,7 @@
     };
 
     const renderPagespeed = (data) => {
-        if (!data) return '<p class="empty">Інформацію не знайдено</p>';
+        if (!data) return '<p class="empty">' + escapeHtml(tr('empty_info')) + '</p>';
         if (data.error && !data.mobile && !data.desktop) {
             return `<p class="empty">${escapeHtml(data.error)}</p>`
                 + (data.tested_url ? `<div class="server-note">${escapeHtml(data.tested_url)}</div>` : '');
@@ -786,10 +802,10 @@
                     + `<p class="empty">${escapeHtml(d.error)}</p></div>`;
             }
             const panelScores = [
-                ['Продуктивність', d.performance],
-                ['Доступність', d.accessibility],
-                ['Практики', d.best_practices],
-                ['SEO', d.seo],
+                [tr('psi_perf'), d.performance],
+                [tr('psi_acc'), d.accessibility],
+                [tr('psi_pract'), d.best_practices],
+                [tr('psi_seo'), d.seo],
             ];
             const panelScoresHtml = `<div class="psi-scores">${panelScores.map(([label, v]) => `
                 <div class="psi-score ${scoreClass(v)}">
@@ -804,7 +820,7 @@
                 return `<dt class="defs__term">${escapeHtml(key)}</dt><dd class="defs__def">${escapeHtml(val)} <em>(${escapeHtml(label)})</em></dd>`;
             }).join('');
             const panelField = d.field_category
-                ? `<dl class="defs"><dt class="defs__term">Польові дані</dt><dd class="defs__def">${escapeHtml(d.field_category)}</dd></dl>`
+                ? `<dl class="defs"><dt class="defs__term">${tr('psi_field')}</dt><dd class="defs__def">${escapeHtml(d.field_category)}</dd></dl>`
                 : '';
             return `<div class="psi-panel"><h4 class="psi-panel__title">${escapeHtml(title)}</h4>`
                 + panelScoresHtml
@@ -820,8 +836,8 @@
             TTI: 'Time to Interactive',
         };
         const strategyNote = `<div class="server-note">Lighthouse · ${escapeHtml(data.tested_url || '')}</div>`
-            + (data.key_fallback ? `<div class="server-note">Ключ API обмежено HTTP-referrer’ами — показано результат без ключа (низька квота). Зніміть обмеження ключа: Application restrictions = None.</div>` : '');
-        return `<div class="psi-cols">${renderPanel('📱 Mobile', data.mobile)}${renderPanel('🖥️ Desktop', data.desktop)}</div>`
+            + (data.key_fallback ? '<div class="server-note">' + escapeHtml(tr('psi_fallback')) + '</div>' : '');
+        return `<div class="psi-cols">${renderPanel(tr('psi_mobile'), data.mobile)}${renderPanel(tr('psi_desktop'), data.desktop)}</div>`
             + strategyNote;
     };
 
@@ -871,7 +887,7 @@
         closeStream();
 
         if (typeof EventSource === 'undefined') {
-            showError('Ваш браузер не підтримує EventSource. Скористайтесь сучасним браузером.');
+            showError(tr('err_eventsource'));
             setLoading(false);
             return;
         }
@@ -888,7 +904,7 @@
         fromCache = false;
         hideCachedBadge();
         resultsContent.innerHTML = '';
-        resultsDomain.textContent = 'Аналіз…';
+        resultsDomain.textContent = tr('analyzing');
         resultsTitle.textContent = '';
         resultsIp.textContent = '…';
         resultsDate.textContent = '…';
@@ -900,16 +916,17 @@
         hideError();
 
         const params = 'url=' + encodeURIComponent(url)
+            + '&lang=' + encodeURIComponent(LANG)
             + (force ? '&force=1' : '')
             + '&csrf_token=' + encodeURIComponent(csrfField ? csrfField.value : '')
             + '&hp=' + encodeURIComponent(honeypotField ? honeypotField.value : '')
             + '&js=' + encodeURIComponent(jsTokenField ? jsTokenField.value : '')
             + '&ts=' + encodeURIComponent(formLoadedAtField ? formLoadedAtField.value : '');
-        const es = new EventSource('api/stream.php?' + params + '&skip=pagespeed');
+        const es = new EventSource(API_URL + '?' + params + '&skip=pagespeed');
         eventSource = es;
         // PageSpeed is a separate parallel stream: Lighthouse takes 10–120s,
         // and must not delay the fast blocks of the main stream.
-        const psi = new EventSource('api/stream.php?' + params + '&only=pagespeed');
+        const psi = new EventSource(API_URL + '?' + params + '&only=pagespeed');
         psiSource = psi;
 
         let sectionsRendered = 0;
@@ -1015,7 +1032,7 @@
                 case 'error':
                     if (tag === 'psi') {
                         // A PageSpeed error doesn't fail the whole analysis — show it in the card.
-                        const errData = { error: (payload && payload.error) || 'Сталася помилка PageSpeed', tested_url: (lastResult && lastResult.url) || lastUrl || '' };
+                        const errData = { error: (payload && payload.error) || tr('err_psi_generic'), tested_url: (lastResult && lastResult.url) || lastUrl || '' };
                         if (lastResult && lastResult.sections) {
                             lastResult.sections.pagespeed = errData;
                         }
@@ -1033,7 +1050,7 @@
                         try { es.close(); } catch (e) { /* noop */ }
                         eventSource = null;
                         setLoading(false);
-                        showError((payload && payload.error) || 'Сталася помилка під час аналізу');
+                        showError((payload && payload.error) || tr('err_analysis'));
                     }
                     break;
             }
@@ -1050,7 +1067,7 @@
         es.onerror = () => {
             if (es.readyState === EventSource.CLOSED && pendingMain) {
                 if (!serverErrorShown && lastResult && (!lastResult.sections || Object.keys(lastResult.sections).length === 0)) {
-                    showError('З\'єднання з сервером перервано. Спробуйте пізніше.');
+                    showError(tr('err_conn_lost'));
                 }
                 pendingMain = false;
                 try { es.close(); } catch (e) { /* noop */ }
@@ -1062,7 +1079,7 @@
         psi.onerror = () => {
             if (psi.readyState === EventSource.CLOSED && pendingPsi) {
                 if (!lastResult.sections || !lastResult.sections.pagespeed) {
-                    const errData = { error: 'Не вдалося завантажити PageSpeed. Спробуйте оновити.', tested_url: (lastResult && lastResult.url) || lastUrl || '' };
+                    const errData = { error: tr('err_psi_failed'), tested_url: (lastResult && lastResult.url) || lastUrl || '' };
                     lastResult.sections.pagespeed = errData;
                     renderSection('pagespeed', errData);
                 }
@@ -1123,6 +1140,7 @@
     input.addEventListener('input', () => {
         input.classList.remove('form__input--invalid');
         hideError();
+        syncLangLink();
     });
 
     /* ------------------------- Example chips ------------------------ */
@@ -1152,7 +1170,7 @@
         }, 100);
     });
 
-    const FONT_BASE = 'assets/fonts';
+    const FONT_BASE = APP_BASE + '/assets/fonts';
     const FONT_REGULAR = 'PTSans-Regular.ttf';
     const FONT_BOLD = 'PTSans-Bold.ttf';
     const FONT_FAMILY = 'PTSans';
@@ -1174,7 +1192,7 @@
     const loadFontBase64 = async (filename, cacheKey) => {
         if (fontCache[cacheKey]) return fontCache[cacheKey];
         const res = await fetch(`${FONT_BASE}/${filename}`);
-        if (!res.ok) throw new Error(`Не вдалося завантажити шрифт: ${filename}`);
+        if (!res.ok) throw new Error(tr('pdf_font_err') + ': ' + filename);
         const buffer = await res.arrayBuffer();
         const base64 = arrayBufferToBase64(buffer);
         fontCache[cacheKey] = base64;
@@ -1191,13 +1209,13 @@
 
     const buildPdf = async () => {
         if (!lastResult) {
-            alert('Спочатку виконайте перевірку сайту');
+            alert(tr('pdf_no_result'));
             return;
         }
 
         const JsPDF = await waitForJsPdf();
         if (!JsPDF) {
-            alert('Бібліотека PDF не завантажилась. Перевірте з\'єднання з інтернетом.');
+            alert(tr('pdf_no_lib'));
             return;
         }
 
@@ -1206,7 +1224,7 @@
             fonts = await loadPdfFonts();
         } catch (err) {
             console.error(err);
-            alert('Не вдалося завантажити шрифти для PDF. Спробуйте пізніше.');
+            alert(tr('pdf_no_fonts'));
             return;
         }
 
@@ -1272,13 +1290,13 @@
         setText(20, 'bold', [255, 255, 255]);
         doc.text('MP Site Detect', margin, 32);
         setText(11, 'normal', [255, 255, 255]);
-        doc.text('Звіт аналізу сайту', margin, 52);
+        doc.text(tr('pdf_report'), margin, 52);
 
         y = 100;
         writeWrapped(lastResult.domain, 18, 'bold', [31, 17, 71]);
         writeWrapped(`URL: ${lastResult.url}`, 10, 'normal', [91, 87, 120]);
-        writeWrapped(`IP-адреса: ${lastResult.ip || '—'}`, 10, 'normal', [91, 87, 120]);
-        writeWrapped(`Дата перевірки: ${formatDateTime(lastResult.checked_at)}`, 10, 'normal', [91, 87, 120]);
+        writeWrapped(`${tr('pdf_ip')} ${lastResult.ip || '—'}`, 10, 'normal', [91, 87, 120]);
+        writeWrapped(`${tr('pdf_date')} ${formatDateTime(lastResult.checked_at)}`, 10, 'normal', [91, 87, 120]);
         y += 8;
 
         /* ----- Section helper ----- */
@@ -1304,10 +1322,10 @@
                         writeWrapped(item.description, 9, 'normal', [91, 87, 120]);
                     }
                     if (item.category) {
-                        writeWrapped(`Категорія: ${item.category}`, 9, 'normal', [139, 136, 163]);
+                        writeWrapped(`${tr('pdf_category')} ${item.category}`, 9, 'normal', [139, 136, 163]);
                     }
                     if (item.confidence) {
-                        writeWrapped(`Впевненість: ${item.confidence}`, 9, 'normal', [139, 136, 163]);
+                        writeWrapped(`${tr('pdf_confidence')} ${item.confidence}`, 9, 'normal', [139, 136, 163]);
                     }
                     y += 6;
                 });
@@ -1320,16 +1338,16 @@
         };
 
         const sections = lastResult.sections || {};
-        renderSection('Місцезнаходження', sections.location);
-        renderSection('Хостинг-провайдер', sections.hosting);
-        renderSection('WHOIS-інформація', sections.whois);
+        renderSection(tr('card_location'), sections.location);
+        renderSection(tr('card_hosting'), sections.hosting);
+        renderSection(tr('card_whois'), sections.whois);
         // CMS — if WordPress is present, its details are already inside the cms item
         if (sections.cms) {
             checkPageBreak(40);
             doc.setDrawColor(229, 225, 245);
             doc.line(margin, y, pageWidth - margin, y);
             y += 16;
-            writeWrapped('Система керування (CMS)', 13, 'bold', [109, 40, 217]);
+            writeWrapped(tr('card_cms'), 13, 'bold', [109, 40, 217]);
             y += 4;
             sections.cms.forEach((item) => {
                 checkPageBreak(30);
@@ -1339,50 +1357,50 @@
                 if (item.description) writeWrapped(item.description, 9, 'normal', [91, 87, 120]);
                 if (item.wordpress) {
                     const wp = item.wordpress;
-                    if (wp.version) writeWrapped(`Версія WordPress: ${wp.version}`, 9, 'normal', [31, 17, 71]);
-                    else if (wp.version_min) writeWrapped(`Версія WordPress: ≥ ${wp.version_min} (точна прихована)`, 9, 'normal', [31, 17, 71]);
-                    if (wp.theme) writeWrapped(`Тема: ${wp.theme.name || wp.theme.slug || '—'}${wp.theme.version ? ' v' + wp.theme.version : ''}`, 9, 'normal', [91, 87, 120]);
-                    if (wp.parent_theme) writeWrapped(`Parent-тема: ${wp.parent_theme.name || wp.parent_theme.slug}${wp.parent_theme.version ? ' v' + wp.parent_theme.version : ''}`, 9, 'normal', [91, 87, 120]);
-                    if (Array.isArray(wp.page_builders) && wp.page_builders.length) writeWrapped(`Конструктори: ${wp.page_builders.map(pb=>pb.name).join(', ')}`, 9, 'normal', [91, 87, 120]);
-                    if (wp.woocommerce && wp.woocommerce.active) writeWrapped(`WooCommerce: активний${wp.woocommerce.version ? ' v'+wp.woocommerce.version : ''}`, 9, 'normal', [91, 87, 120]);
+                    if (wp.version) writeWrapped(`${tr('pdf_version')} ${wp.version}`, 9, 'normal', [31, 17, 71]);
+                    else if (wp.version_min) writeWrapped(`${tr('pdf_version')} ≥ ${wp.version_min} ${tr('pdf_version_hidden')}`, 9, 'normal', [31, 17, 71]);
+                    if (wp.theme) writeWrapped(`${tr('pdf_theme')} ${wp.theme.name || wp.theme.slug || '—'}${wp.theme.version ? ' v' + wp.theme.version : ''}`, 9, 'normal', [91, 87, 120]);
+                    if (wp.parent_theme) writeWrapped(`${tr('pdf_parent')} ${wp.parent_theme.name || wp.parent_theme.slug}${wp.parent_theme.version ? ' v' + wp.parent_theme.version : ''}`, 9, 'normal', [91, 87, 120]);
+                    if (Array.isArray(wp.page_builders) && wp.page_builders.length) writeWrapped(`${tr('pdf_builders')} ${wp.page_builders.map(pb=>pb.name).join(', ')}`, 9, 'normal', [91, 87, 120]);
+                    if (wp.woocommerce && wp.woocommerce.active) writeWrapped(`${tr('pdf_woo')}${wp.woocommerce.version ? ' v'+wp.woocommerce.version : ''}`, 9, 'normal', [91, 87, 120]);
                     if (Array.isArray(wp.plugins) && wp.plugins.length) {
-                        writeWrapped(`Плагіни (${wp.plugins.length}): ${wp.plugins.map(p=>p.name + (p.version ? ' v'+p.version : '')).join(', ')}`, 9, 'normal', [91, 87, 120]);
+                        writeWrapped(`${tr('pdf_plugins')} (${wp.plugins.length}): ${wp.plugins.map(p=>p.name + (p.version ? ' v'+p.version : '')).join(', ')}`, 9, 'normal', [91, 87, 120]);
                     }
                     if (wp.note) writeWrapped(wp.note, 8, 'normal', [139, 136, 163]);
                     if (wp.login_url) {
-                        if (wp.login_url.is_hidden) writeWrapped('Адмін-панель: приховано — ' + (wp.login_url.note || ''), 9, 'normal', [139, 136, 163]);
-                        else if (wp.login_url.url) writeWrapped(`Адмін-панель: ${wp.login_url.url}${wp.login_url.is_custom ? ' (кастомна)' : ' (стандартна)'}`, 9, 'normal', [91, 87, 120]);
+                        if (wp.login_url.is_hidden) writeWrapped(tr('pdf_admin_hidden') + ' — ' + (wp.login_url.note || ''), 9, 'normal', [139, 136, 163]);
+                        else if (wp.login_url.url) writeWrapped(`${tr('pdf_admin')} ${wp.login_url.url}${wp.login_url.is_custom ? ' ' + tr('pdf_admin_custom') : ' ' + tr('pdf_admin_std')}`, 9, 'normal', [91, 87, 120]);
                     }
                 }
                 if (item.joomla) {
                     const j = item.joomla;
-                    if (j.version) writeWrapped(`Версія Joomla: ${j.version}`, 9, 'normal', [31, 17, 71]);
-                    if (j.template) writeWrapped(`Шаблон: ${j.template.name || j.template.slug || '—'}${j.template.version ? ' v' + j.template.version : ''}`, 9, 'normal', [91, 87, 120]);
+                    if (j.version) writeWrapped(`${tr('pdf_version_joomla')} ${j.version}`, 9, 'normal', [31, 17, 71]);
+                    if (j.template) writeWrapped(`${tr('pdf_template')} ${j.template.name || j.template.slug || '—'}${j.template.version ? ' v' + j.template.version : ''}`, 9, 'normal', [91, 87, 120]);
                     if (Array.isArray(j.extensions) && j.extensions.length) {
-                        writeWrapped(`Розширення (${j.extensions.length}): ${j.extensions.map(e=>e.name + (e.version ? ' v'+e.version : '')).join(', ')}`, 9, 'normal', [91, 87, 120]);
+                        writeWrapped(`${tr('pdf_ext')} (${j.extensions.length}): ${j.extensions.map(e=>e.name + (e.version ? ' v'+e.version : '')).join(', ')}`, 9, 'normal', [91, 87, 120]);
                     }
                     if (j.admin_url) {
-                        if (j.admin_url.is_hidden) writeWrapped('Адмін-панель: приховано', 9, 'normal', [139, 136, 163]);
-                        else if (j.admin_url.url) writeWrapped(`Адмін-панель: ${j.admin_url.url} (стандартна)`, 9, 'normal', [91, 87, 120]);
+                        if (j.admin_url.is_hidden) writeWrapped(tr('pdf_admin_hidden'), 9, 'normal', [139, 136, 163]);
+                        else if (j.admin_url.url) writeWrapped(`${tr('pdf_admin')} ${j.admin_url.url} ${tr('pdf_admin_std')}`, 9, 'normal', [91, 87, 120]);
                     }
                 }
                 if (item.drupal) {
                     const dd = item.drupal;
-                    if (dd.version) writeWrapped(`Версія Drupal: ${dd.version}`, 9, 'normal', [31, 17, 71]);
-                    if (dd.theme) writeWrapped(`Тема: ${dd.theme.name || dd.theme.slug || '—'}${dd.theme.version ? ' v' + dd.theme.version : ''}`, 9, 'normal', [91, 87, 120]);
+                    if (dd.version) writeWrapped(`${tr('pdf_version_drupal')} ${dd.version}`, 9, 'normal', [31, 17, 71]);
+                    if (dd.theme) writeWrapped(`${tr('pdf_theme')} ${dd.theme.name || dd.theme.slug || '—'}${dd.theme.version ? ' v' + dd.theme.version : ''}`, 9, 'normal', [91, 87, 120]);
                     if (Array.isArray(dd.modules) && dd.modules.length) {
-                        writeWrapped(`Модулі (${dd.modules.length}): ${dd.modules.map(mm=>mm.name).join(', ')}`, 9, 'normal', [91, 87, 120]);
+                        writeWrapped(`${tr('pdf_modules')} (${dd.modules.length}): ${dd.modules.map(mm=>mm.name).join(', ')}`, 9, 'normal', [91, 87, 120]);
                     }
                     if (dd.login_url) {
-                        if (dd.login_url.is_hidden) writeWrapped('Вхід: приховано', 9, 'normal', [139, 136, 163]);
-                        else if (dd.login_url.url) writeWrapped(`Вхід: ${dd.login_url.url} (стандартна)`, 9, 'normal', [91, 87, 120]);
+                        if (dd.login_url.is_hidden) writeWrapped(tr('pdf_login_hidden'), 9, 'normal', [139, 136, 163]);
+                        else if (dd.login_url.url) writeWrapped(`${tr('pdf_login')} ${dd.login_url.url} ${tr('pdf_admin_std')}`, 9, 'normal', [91, 87, 120]);
                     }
                 }
                 y += 4;
             });
             y += 6;
         }
-        renderSection('Фреймворки', sections.frameworks, true);
+        renderSection(tr('card_frameworks'), sections.frameworks, true);
 
         // Web server — single full-width section (6 rows)
         if (sections.server) {
@@ -1391,38 +1409,38 @@
             doc.setDrawColor(229, 225, 245);
             doc.line(margin, y, pageWidth - margin, y);
             y += 16;
-            writeWrapped('Веб-сервер', 13, 'bold', [109, 40, 217]);
+            writeWrapped(tr('card_server'), 13, 'bold', [109, 40, 217]);
             y += 4;
-            writeWrapped(`Веб-сервер: ${(s.name || 'невідомо')}${s.version ? ' / ' + s.version : ''}`, 10, 'bold', [31, 17, 71]);
+            writeWrapped(`${tr('pdf_web')} ${(s.name || tr('srv_unknown'))}${s.version ? ' / ' + s.version : ''}`, 10, 'bold', [31, 17, 71]);
             if (s.server_modules && typeof s.server_modules === 'object') {
                 const mods = Object.entries(s.server_modules).map(([k, v]) => k + (v ? '/' + v : '')).join(', ');
-                if (mods) writeWrapped(`Модулі: ${mods}`, 9, 'normal', [31, 17, 71]);
+                if (mods) writeWrapped(`${tr('pdf_modules_list')} ${mods}`, 9, 'normal', [31, 17, 71]);
             }
             if (s.http_version) {
-                writeWrapped(`Протокол: ${s.http_version}`, 9, 'normal', [31, 17, 71]);
+                writeWrapped(`${tr('pdf_protocol')} ${s.http_version}`, 9, 'normal', [31, 17, 71]);
             }
             if (s.node_present) {
-                writeWrapped(`Node.js: ${s.node_version ? 'v' + s.node_version + (s.node_source ? ' ('+s.node_source+')' : '') : 'присутній (версія прихована)'}`, 9, 'normal', [31, 17, 71]);
+                writeWrapped(`${tr('pdf_nodejs')} ${s.node_version ? 'v' + s.node_version + (s.node_source ? ' ('+s.node_source+')' : '') : tr('srv_present_hidden')}`, 9, 'normal', [31, 17, 71]);
             } else {
-                writeWrapped('Node.js: не виявлено', 9, 'normal', [139, 136, 163]);
+                writeWrapped(tr('pdf_nodejs') + ' ' + tr('srv_not_found'), 9, 'normal', [139, 136, 163]);
             }
             if (s.php_version) {
-                writeWrapped(`PHP: PHP/${s.php_version}${s.php_version_source ? ' ('+s.php_version_source+')' : ''}`, 9, 'normal', [31, 17, 71]);
+                writeWrapped(`${tr('srv_php')}: PHP/${s.php_version}${s.php_version_source ? ' ('+s.php_version_source+')' : ''}`, 9, 'normal', [31, 17, 71]);
             } else if (s.php_present) {
-                writeWrapped(`PHP: присутній (версія прихована)${s.php_source ? ' ('+s.php_source+')' : ''}`, 9, 'normal', [31, 17, 71]);
+                writeWrapped(`${tr('srv_php')}: ${tr('srv_present_hidden')}${s.php_source ? ' ('+s.php_source+')' : ''}`, 9, 'normal', [31, 17, 71]);
             } else {
-                writeWrapped('PHP: не виявлено', 9, 'normal', [139, 136, 163]);
+                writeWrapped(tr('srv_php') + ': ' + tr('srv_not_found'), 9, 'normal', [139, 136, 163]);
             }
             if (s.python_present) {
-                writeWrapped(`Python: ${s.python_version ? 'v' + s.python_version + (s.python_source ? ' ('+s.python_source+')' : '') : 'присутній (версія прихована)'}`, 9, 'normal', [31, 17, 71]);
+                writeWrapped(`${tr('srv_python')}: ${s.python_version ? 'v' + s.python_version + (s.python_source ? ' ('+s.python_source+')' : '') : tr('srv_present_hidden')}`, 9, 'normal', [31, 17, 71]);
             } else {
-                writeWrapped('Python: не виявлено', 9, 'normal', [139, 136, 163]);
+                writeWrapped(tr('srv_python') + ': ' + tr('srv_not_found'), 9, 'normal', [139, 136, 163]);
             }
-            writeWrapped(`CDN: ${s.cdn_provider || 'не виявлено'}${s.cdn_detection ? ' ('+s.cdn_detection+')' : ''}`, 9, 'normal', [s.cdn_provider ? 31 : 139, s.cdn_provider ? 17 : 136, s.cdn_provider ? 71 : 163]);
+            writeWrapped(`${tr('pdf_cdn')} ${s.cdn_provider || tr('pdf_cdn_none')}${s.cdn_detection ? ' ('+s.cdn_detection+')' : ''}`, 9, 'normal', [s.cdn_provider ? 31 : 139, s.cdn_provider ? 17 : 136, s.cdn_provider ? 71 : 163]);
             if (s.dbms) {
-                writeWrapped(`База даних: ${s.dbms}${s.db_version ? ' v'+s.db_version : ''}${s.db_source ? ' ('+s.db_source+')' : ''}`, 9, 'normal', [31, 17, 71]);
+                writeWrapped(`${tr('pdf_db')} ${s.dbms}${s.db_version ? ' v'+s.db_version : ''}${s.db_source ? ' ('+s.db_source+')' : ''}`, 9, 'normal', [31, 17, 71]);
             } else {
-                writeWrapped('База даних: не виявлено', 9, 'normal', [139, 136, 163]);
+                writeWrapped(tr('pdf_db') + ': ' + tr('srv_not_found'), 9, 'normal', [139, 136, 163]);
             }
             if (s.note) writeWrapped(s.note, 9, 'italic', [139, 136, 163]);
             if (s.via) writeWrapped('Via: ' + s.via, 9, 'italic', [139, 136, 163]);
@@ -1438,28 +1456,28 @@
             doc.setDrawColor(229, 225, 245);
             doc.line(margin, y, pageWidth - margin, y);
             y += 16;
-            writeWrapped('PageSpeed', 13, 'bold', [109, 40, 217]);
+            writeWrapped(tr('card_pagespeed'), 13, 'bold', [109, 40, 217]);
             y += 4;
             if (p.error && !p.mobile && !p.desktop) {
-                writeWrapped('Помилка: ' + p.error, 10, 'normal', [139, 136, 163]);
+                writeWrapped(tr('pdf_error') + ' ' + p.error, 10, 'normal', [139, 136, 163]);
                 if (p.tested_url) writeWrapped(p.tested_url, 9, 'normal', [139, 136, 163]);
             } else {
                 [['Mobile', p.mobile], ['Desktop', p.desktop]].forEach(([label, s]) => {
                     if (!s) return;
                     if (s.error) {
-                        writeWrapped(`${label}: помилка — ${s.error}`, 10, 'normal', [139, 136, 163]);
+                        writeWrapped(`${label} ${tr('pdf_error_suffix')} ${s.error}`, 10, 'normal', [139, 136, 163]);
                         return;
                     }
                     const scoreLine = ['performance', 'accessibility', 'best_practices', 'seo']
                         .map((k) => `${k}: ${s[k] ?? '—'}`).join(' · ');
-                    writeWrapped(`Бали (${label}): ${scoreLine}`, 10, 'bold', [31, 17, 71]);
+                    writeWrapped(`${tr('pdf_scores')} (${label}): ${scoreLine}`, 10, 'bold', [31, 17, 71]);
                     if (s.metrics) {
                         Object.entries({ FCP: 'First Contentful Paint', LCP: 'Largest Contentful Paint', TBT: 'Total Blocking Time', CLS: 'Cumulative Layout Shift', SI: 'Speed Index', TTI: 'Time to Interactive' }).forEach(([k, lb]) => {
                             const m = s.metrics[k];
                             if (m) writeWrapped(`${label} ${k} (${lb}): ${m.display || m.value || '—'}`, 9, 'normal', [31, 17, 71]);
                         });
                     }
-                    if (s.field_category) writeWrapped(`${label} польові дані (CrUX): ${s.field_category}`, 9, 'normal', [91, 87, 120]);
+                    if (s.field_category) writeWrapped(`${label} ${tr('pdf_field_data')}: ${s.field_category}`, 9, 'normal', [91, 87, 120]);
                 });
                 if (p.tested_url) writeWrapped(p.tested_url, 9, 'normal', [139, 136, 163]);
             }
@@ -1473,48 +1491,48 @@
             doc.setDrawColor(229, 225, 245);
             doc.line(margin, y, pageWidth - margin, y);
             y += 16;
-            writeWrapped('WordPress: версія, тема, плагіни', 13, 'bold', [109, 40, 217]);
+            writeWrapped(tr('pdf_wp_old'), 13, 'bold', [109, 40, 217]);
             y += 4;
 
             if (wp.version) {
                 checkPageBreak(16);
-                writeWrapped(`Версія WordPress: ${wp.version}`, 11, 'bold', [31, 17, 71]);
+                writeWrapped(`${tr('pdf_version')} ${wp.version}`, 11, 'bold', [31, 17, 71]);
                 y += 2;
             } else if (wp.version_min) {
                 checkPageBreak(16);
-                writeWrapped(`Версія WordPress: ≥ ${wp.version_min} (точна версія прихована)`, 11, 'bold', [31, 17, 71]);
-                writeWrapped(wp.version_note || 'Мета-тег generator вимкнено, /readme.html заблоковано — визначено лише нижню межу.', 9, 'normal', [139, 136, 163]);
+                writeWrapped(`${tr('pdf_version')} ≥ ${wp.version_min} ${tr('pdf_version_hidden')}`, 11, 'bold', [31, 17, 71]);
+                writeWrapped(wp.version_note || tr('pdf_version_approx_note'), 9, 'normal', [139, 136, 163]);
                 y += 2;
             } else if (wp.theme || wp.parent_theme || (Array.isArray(wp.page_builders) && wp.page_builders.length) || (Array.isArray(wp.plugins) && wp.plugins.length)) {
                 checkPageBreak(16);
-                writeWrapped('Версія WordPress: прихована власником (мета-тег вимкнено, /readme.html заблоковано)', 10, 'normal', [139, 136, 163]);
+                writeWrapped(tr('pdf_version_hidden_full'), 10, 'normal', [139, 136, 163]);
                 y += 2;
             }
 
             if (wp.theme) {
                 const t = wp.theme;
                 checkPageBreak(60);
-                writeWrapped(`Активна тема: ${t.name || t.slug || '—'}` + (t.version ? ` (v${t.version})` : ''), 12, 'bold', [31, 17, 71]);
+                writeWrapped(`${tr('pdf_theme')} ${t.name || t.slug || '—'}` + (t.version ? ` (v${t.version})` : ''), 12, 'bold', [31, 17, 71]);
                 if (t.slug) writeWrapped(`Slug: ${t.slug}`, 9, 'normal', [139, 136, 163]);
-                if (t.author) writeWrapped(`Автор: ${t.author}`, 9, 'normal', [91, 87, 120]);
-                if (t.homepage) writeWrapped(`Сторінка: ${t.homepage}`, 9, 'normal', [91, 87, 120]);
+                if (t.author) writeWrapped(`${tr('wp_author')} ${t.author}`, 9, 'normal', [91, 87, 120]);
+                if (t.homepage) writeWrapped(`${tr('pdf_homepage')} ${t.homepage}`, 9, 'normal', [91, 87, 120]);
                 y += 4;
             }
 
             if (wp.parent_theme) {
                 const p = wp.parent_theme;
                 checkPageBreak(40);
-                writeWrapped(`Parent-тема: ${p.name || p.slug || '—'}` + (p.version ? ` (v${p.version})` : ''), 11, 'bold', [31, 17, 71]);
+                writeWrapped(`${tr('pdf_parent')} ${p.name || p.slug || '—'}` + (p.version ? ` (v${p.version})` : ''), 11, 'bold', [31, 17, 71]);
                 if (p.slug) writeWrapped(`Slug: ${p.slug}`, 9, 'normal', [139, 136, 163]);
-                if (p.author) writeWrapped(`Автор: ${p.author}`, 9, 'normal', [91, 87, 120]);
+                if (p.author) writeWrapped(`${tr('wp_author')} ${p.author}`, 9, 'normal', [91, 87, 120]);
                 y += 4;
             }
 
             if (Array.isArray(wp.page_builders) && wp.page_builders.length) {
-                const methodLabels = { body_class: 'клас <body>', plugin: 'наявний плагін', html: 'HTML-розмітка' };
+                const methodLabels = { body_class: tr('method_body_class'), plugin: tr('method_plugin'), html: tr('method_html') };
                 const label = wp.page_builders.length > 1
-                    ? `Конструктори сторінок (${wp.page_builders.length}):`
-                    : 'Конструктор сторінок:';
+                    ? `${tr('wp_builders_pl')} ${tr('wp_builders_of')} (${wp.page_builders.length}):`
+                    : tr('wp_builders_sg') + (tr('wp_builders_of') ? ' ' + tr('wp_builders_of') : '') + ':';
                 checkPageBreak(28);
                 writeWrapped(label, 11, 'bold', [31, 17, 71]);
                 wp.page_builders.forEach((pb) => {
@@ -1531,10 +1549,10 @@
             } else if (wp.page_builder) {
                 // Backward compatibility with the old cache format
                 const pb = wp.page_builder;
-                const methodLabels = { body_class: 'клас <body>', plugin: 'наявний плагін', html: 'HTML-розмітка' };
+                const methodLabels = { body_class: tr('method_body_class'), plugin: tr('method_plugin'), html: tr('method_html') };
                 const method = methodLabels[pb.detection] || pb.detection || '';
                 checkPageBreak(28);
-                writeWrapped(`Конструктор сторінок: ${pb.name}${method ? ' (' + method + ')' : ''}`, 11, 'bold', [31, 17, 71]);
+                writeWrapped(`${tr('wp_builders_sg')}${tr('wp_builders_of') ? ' ' + tr('wp_builders_of') : ''}: ${pb.name}${method ? ' (' + method + ')' : ''}`, 11, 'bold', [31, 17, 71]);
                 if (pb.description) {
                     writeWrapped(pb.description, 9, 'normal', [91, 87, 120]);
                 }
@@ -1544,28 +1562,28 @@
             if (wp.woocommerce && wp.woocommerce.active) {
                 const woo = wp.woocommerce;
                 checkPageBreak(40);
-                writeWrapped('WooCommerce: активний' + (woo.version ? ` (v${woo.version})` : ''), 11, 'bold', [31, 17, 71]);
+                writeWrapped(tr('pdf_woo') + (woo.version ? ` (v${woo.version})` : ''), 11, 'bold', [31, 17, 71]);
                 if (Array.isArray(woo.payment_gateways) && woo.payment_gateways.length) {
-                    writeWrapped(`Оплата: ${woo.payment_gateways.join(', ')}`, 9, 'normal', [91, 87, 120]);
+                    writeWrapped(`${tr('pdf_payment')} ${woo.payment_gateways.join(', ')}`, 9, 'normal', [91, 87, 120]);
                 }
                 if (Array.isArray(woo.shipping_modules) && woo.shipping_modules.length) {
-                    writeWrapped(`Доставка: ${woo.shipping_modules.join(', ')}`, 9, 'normal', [91, 87, 120]);
+                    writeWrapped(`${tr('pdf_shipping')} ${woo.shipping_modules.join(', ')}`, 9, 'normal', [91, 87, 120]);
                 }
                 const urls = woo.urls || {};
                 const urlLabels = [];
-                if (urls.shop) urlLabels.push('магазин');
-                if (urls.cart) urlLabels.push('кошик');
-                if (urls.checkout) urlLabels.push('оформлення');
-                if (urls.my_account) urlLabels.push('особистий кабінет');
+                if (urls.shop) urlLabels.push(tr('wp_woo_shop'));
+                if (urls.cart) urlLabels.push(tr('wp_woo_cart'));
+                if (urls.checkout) urlLabels.push(tr('wp_woo_checkout'));
+                if (urls.my_account) urlLabels.push(tr('wp_woo_account'));
                 if (urlLabels.length) {
-                    writeWrapped('Сторінки: ' + urlLabels.join(', '), 9, 'normal', [91, 87, 120]);
+                    writeWrapped(tr('pdf_pages') + ' ' + urlLabels.join(', '), 9, 'normal', [91, 87, 120]);
                 }
                 y += 4;
             }
 
             if (Array.isArray(wp.plugins) && wp.plugins.length > 0) {
                 checkPageBreak(30);
-                writeWrapped(`Виявлені плагіни (${wp.plugins.length}):`, 11, 'bold', [31, 17, 71]);
+                writeWrapped(`${tr('wp_plugins')} (${wp.plugins.length}):`, 11, 'bold', [31, 17, 71]);
                 wp.plugins.forEach((p) => {
                     checkPageBreak(16);
                     setText(10, 'normal', [31, 17, 71]);
@@ -1583,10 +1601,10 @@
                 const li = wp.login_url;
                 checkPageBreak(24);
                 if (li.is_hidden) {
-                    writeWrapped('Адмін-панель: приховано', 11, 'bold', [31, 17, 71]);
-                    writeWrapped(li.note || 'Адреса за замовчуванням входу в адмін-панель була змінена власником сайту.', 9, 'normal', [139, 136, 163]);
+                    writeWrapped(tr('pdf_admin_hidden'), 11, 'bold', [31, 17, 71]);
+                    writeWrapped(li.note || tr('wp_login_default_note'), 9, 'normal', [139, 136, 163]);
                 } else if (li.url) {
-                    const label = li.is_custom ? 'Адмін-панель (кастомна): ' : 'Адмін-панель: ';
+                    const label = li.is_custom ? tr('pdf_admin_custom_label') : tr('pdf_admin') + ' ';
                     writeWrapped(label + li.url, 10, 'bold', [31, 17, 71]);
                     if (li.note) writeWrapped(li.note, 9, 'normal', [139, 136, 163]);
                 }
@@ -1599,8 +1617,8 @@
         for (let i = 1; i <= totalPages; i++) {
             doc.setPage(i);
             setText(8, 'normal', [139, 136, 163]);
-            doc.text(`MP Site Detect — сторінка ${i} з ${totalPages}`, margin, pageHeight - 16);
-            doc.text(`Згенеровано: ${formatDateTime(new Date().toISOString())}`, pageWidth - margin, pageHeight - 16, { align: 'right' });
+            doc.text(`MP Site Detect — ${tr('pdf_page')} ${i} ${tr('pdf_of')} ${totalPages}`, margin, pageHeight - 16);
+            doc.text(`${tr('pdf_generated')} ${formatDateTime(new Date().toISOString())}`, pageWidth - margin, pageHeight - 16, { align: 'right' });
         }
 
         const safeDomain = (lastResult.domain || 'site').replace(/[^a-z0-9.-]/gi, '_');
@@ -1611,17 +1629,17 @@
     if (pdfBtn) {
         pdfBtn.addEventListener('click', () => {
             if (!lastResult || !lastResult.sections || Object.keys(lastResult.sections).length === 0) {
-                alert('Спочатку дочекайтесь завершення аналізу');
+                alert(tr('pdf_wait'));
                 return;
             }
             pdfBtn.disabled = true;
             const span = pdfBtn.querySelector('span');
-            const originalText = span ? span.textContent : 'Завантажити PDF';
-            if (span) span.textContent = 'Генерація PDF…';
+            const originalText = span ? span.textContent : tr('pdf');
+            if (span) span.textContent = tr('pdf_generating');
             buildPdf()
                 .catch((err) => {
                     console.error(err);
-                    alert('Не вдалося створити PDF: ' + err.message);
+                    alert(tr('pdf_create_err') + err.message);
                 })
                 .finally(() => {
                     pdfBtn.disabled = false;
